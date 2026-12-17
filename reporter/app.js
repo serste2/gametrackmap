@@ -1,8 +1,8 @@
 import {newsWire} from './coverage.js?v=9';
 import {dossiers} from './dispatches.js?v=5';
 import {speechTrack} from './voice.js?v=11';
-import {views} from './references.js?v=6';
-import {buildScene} from './stage.js?v=14';
+import {profile,custom,triggers as views,interview} from './profiles.js?v=15';
+import {buildScene} from './stage.js?v=15';
 import {newsroom} from './desk.js?v=9';
 import {roll2027} from './election.js?v=5';
 const $=s=>document.getElementById(s);
@@ -97,7 +97,7 @@ function tools(){
  label($('fit'),document.body.classList.contains('big')?tr('exit'):text('Espandi scena','Expand scene'));
 }
 const fmt=n=>n.toLocaleString(lang==='it'?'it-IT':'en-GB',{maximumFractionDigits:2});
-const wire=newsWire(text,()=>dossiers(text),refreshWire);
+const wire=custom?{scene:()=>null,watch(){},resume(){}}:newsWire(text,()=>dossiers(text),refreshWire);
 function signal(){
  const active=playing()?wire.scene(screen,app.flags.code):null;
  app.flags.effect=active?.kind||'';
@@ -141,12 +141,13 @@ function refreshWire(){
  }
  parent.scrollTop=y;
 }
-let desk=newsroom(text,fmt,svg,action,wire);
+let desk=custom?interview(text,action):newsroom(text,fmt,svg,action,wire);
 function sheet(open){
  showSheet=open;signal();
  $('roomDialogue').hidden=!open;
  $('roomHint').hidden=!app.room?.placed||open||roomState!=='placed';
  $('roomHint').textContent=screen==='end'?text('Corso Matteotti · Direzione simulata','Corso Matteotti · Simulated direction'):screen==='meet'?text('Scegli un’elezione','Choose an election'):text('Mostra il dialogo','Show dialogue');
+ if(custom)$('roomHint').textContent=text('Apri il dialogo','Open dialogue');
  if(aligning)$('roomHint').textContent=text('Punta il telefono verso la sala e tocca qui per fissare la direzione.','Aim the phone towards the room and tap here to set the direction.');
  $('xrOpen').innerHTML=svg(open?'x':'talk')+text(open?'Riduci':'Dialogo',open?'Minimize':'Dialogue')
 }
@@ -216,6 +217,10 @@ function render(speak=true){
  if(home){
   title='<h1>Field <span>Reporter</span></h1>';
   txt=text('Inquadra la cartolina, la veduta urbana o il grifone. Quando l’app riconosce una delle tre immagini, puoi far comparire il reporter sul pavimento.','Scan the postcard, the streetscape or the griffin. Once the app recognises one of the three images, you can place the reporter on the floor.');
+  if(custom){
+   title='<h1>'+profile.title+'</h1>';
+   txt=text('Prova del format con una guida e dati simulati. Scansiona o seleziona l’immagine qui sotto.','Format demo with a guide and simulated data. Scan or select the image below.');
+  }
   before=thumbnails();
   txt=text('Scansiona o seleziona una foto della cartolina, della veduta urbana o del grifone per incontrare il reporter in 3D.','Scan or select a picture of the postcard, streetscape or griffin to meet the reporter in 3D.');
   items=(navigator.mediaDevices?.getUserMedia?startAR:'')+choose+'<a class="action" href="../?lang='+lang+'">'+text('Mappa','Map')+'</a>';
@@ -225,14 +230,16 @@ function render(speak=true){
   txt=text('Tieni ferma la fotocamera sulla cartolina, sulla veduta urbana o sul grifone. Basta una delle tre immagini.','Hold your camera steady on the postcard, the streetscape or the griffin. Any one of them will work.');
   before='<p class="note">'+text('Le immagini della fotocamera restano sul dispositivo.','Camera frames stay on your device.')+'</p>';
   if(fromPhoto){title='<h2>'+text('Verifica della foto','Checking the photo')+'</h2>';txt=text('Cerco una delle tre immagini.','Looking for one of the three images.')}
+  if(custom&&!fromPhoto)txt=text('Inquadra il riferimento scelto.','Frame your chosen reference.');
   items=action('home',text('Annulla scansione','Cancel scan'),'x');
  }else if(screen==='prepare'){
   title='<div class="over">'+text('Immagine riconosciuta','Image recognised')+' · '+viewName(app.matched)+'</div><h2>'+text('Scegli dove farlo apparire','Choose where to place him')+'</h2>';
-  txt=text('Puoi distogliere la fotocamera dall’immagine. Inquadra un punto libero sul pavimento a 2–3 metri. Quando il cerchio diventa verde, tocca «Posiziona qui». Il reporter è alto 1,80 m.','You can move away from the image. Aim at a clear spot on the floor 2–3 metres away. When the ring turns green, tap “Place here”. The reporter is 1.80 m tall.');
+  txt=text('Puoi distogliere la fotocamera dall’immagine. Inquadra un punto libero sul pavimento a 2–3 metri. Quando il cerchio diventa verde, tocca «Posiziona qui». Il reporter è alto '+profile.height.toFixed(2).replace('.',',')+' m.','You can move away from the image. Aim at a clear spot on the floor 2–3 metres away. When the ring turns green, tap “Place here”. The reporter is '+profile.height.toFixed(2)+' m tall.');
   items=enter+flat;
   if(!floorAvailable){
    title='<h2>'+text('Immagine riconosciuta','Image recognised')+'</h2>';
    txt=text('Incontra Ajibola sul selciato di Perugia. Puoi ruotarlo e interagire con il frammento.','Meet Ajibola on the paving stones in Perugia. Rotate him and explore the fragment.');
+   if(custom)txt=text("Apri l’incontro in 3D.","Open the encounter in 3D.");
    items=flat
   }
  }else if(screen==='error'){
@@ -252,6 +259,7 @@ function render(speak=true){
   if(screen==='end')markup+=action('align',text('Imposta la direzione della sala','Set the room direction'),'pin');
   $('roomDialogue').innerHTML=markup;$('roomDialogue').scrollTop=0;roomLabels()
  }else if(interactive){
+  if(app.canPreview)markup+='<button class="minor" data-go="glass">'+text('Simula attraversamento · 5 s','Simulate crossing · 5 s')+'</button>';
   if(floorAvailable)markup+='<button class="minor" style="display:block" data-go="floor">'+text('Posiziona sul pavimento','Place on the floor')+'</button>'
  }
  $('dialogue').innerHTML='<div>'+markup+'</div>';$('desk').scrollTop=0;
@@ -265,7 +273,7 @@ function render(speak=true){
  Object.assign(flags,desk.flags(screen));
  wire.watch(interactive,screen);signal();
  $('canvas').setAttribute('aria-label',text('Tocca il frammento o usa i controlli del dialogo. Trascina per ruotare.','Tap the fragment or use the dialogue controls. Drag to rotate.'));
- $('tag').lastChild.textContent=flags.code?'CCIJ / '+flags.code.toUpperCase():'05 / CCIJ';
+ $('tag').lastChild.textContent=custom?profile.title:flags.code?'CCIJ / '+flags.code.toUpperCase():'05 / CCIJ';
 
  if(speak&&interactive)say();
  updateOverlay()
@@ -294,18 +302,19 @@ function status(key){
 function big(val){document.body.classList.toggle('big',val&&playing());tools()}
 function sheetIfAR(){if(app.room?.active)sheet(false)}
 function go(id){
+ if(id==='glass'){app.preview();return}
  const preserve=/^(sample|bar|entry|answer)/.test(id),prevScreen=screen;
  const panel=app.room?.active?$('roomDialogue'):$('desk');
  const y=panel.scrollTop;
  big(false);voiceStop();
  if(id==='home'){
   app.lock();$('assetProgress').hidden=true;state='';firstOffer=true;resumable='meet';screen='home';selected=0;lastPhase='';
-  desk=newsroom(text,fmt,svg,action,wire);
+  desk=custom?interview(text,action):newsroom(text,fmt,svg,action,wire);
   if($('pop').open)$('pop').close();
   $('inside').innerHTML='';$('roomDialogue').innerHTML='';
   render(false);scrollTo(0,0);return
  }
- if(/^reference[012]$/.test(id)){selected=Number(id.at(-1));popupView('marker');return}
+ if(/^reference\d+$/.test(id)&&views[Number(id.slice(9))]){selected=Number(id.slice(9));popupView('marker');return}
  if(id==='photo'){
   const picker=document.createElement('input');picker.type='file';picker.accept='image/*';
   picker.onchange=()=>{if(picker.files[0]){fromPhoto=true;resumable='meet';app.photo(picker.files[0])}};
@@ -339,6 +348,7 @@ function touchActor(k){
  if(aligning)return;
  if(app.room?.active)sheet(true);
  if(screen==='end'){say();return}
+ if(custom&&k==='fragment'){go('data');return}
  if(k==='fragment'){if(screen==='meet'){if(app.room?.active)sheet(true);say();app.front()}else go('data');return}
  if(k.startsWith('topic')||k.startsWith('bar')){go(k);return}
  if(app.room?.active){sheet(true);say();return}
@@ -354,7 +364,7 @@ function popupView(kind){
   $('inside').innerHTML='<div class="paper"><img src="'+view.file+'" alt="'+viewName(view)+'"><div><div class="over">05 / CCIJ · Corso Matteotti</div><h2>'+viewName(view)+'</h2><p>'+text(...view.caption)+'</p><div class="switchView">'+views.map((v,i)=>'<button data-ref="'+i+'" aria-pressed="'+(i===selected)+'">'+viewName(v)+'</button>').join('')+'</div><div id="qr"></div><nav><button class="minor" id="print">'+text('Stampa','Print')+'</button><a href="'+view.file+'" download>'+text('Scarica','Download')+'</a></nav><p class="note">'+text('Apri l’app con il QR sul telefono, avvia la scansione e inquadra l’immagine. La veduta e il dettaglio sono riferimenti di prova.','Open the app with the QR on your phone, start scanning and frame the image. The streetscape and detail are test references.')+'</p></div></div>';
   $('inside').querySelectorAll('[data-ref]').forEach(b=>b.onclick=()=>{selected=Number(b.dataset.ref);popupView('marker')});
   $('print').onclick=()=>print();
-  let qr=qrcode(0,'M');qr.addData(location.origin+location.pathname+'?lang='+lang);qr.make();$('qr').innerHTML=qr.createSvgTag({cellSize:4,margin:16,scalable:true});
+  let qr=qrcode(0,'M');qr.addData(location.origin+location.pathname+'?lang='+lang+(custom?'&experience='+encodeURIComponent(new URLSearchParams(location.search).get('experience')):''));qr.make();$('qr').innerHTML=qr.createSvgTag({cellSize:4,margin:16,scalable:true});
  }else{
   let crew=(k,s)=>'<div class="portraitRow">'+avatar(k)+'<div><h3>'+name[k]+'</h3><p>'+s+'</p></div></div>';
   $('inside').innerHTML='<div class="over">CCIJ / THE DATA VAULT CANYON</div><h2>'+text('La squadra','The team')+'</h2>'+crew('reporter',text('Ti accompagna su The Bots Ridge. Porta il kit da campo e ti aiuta a proteggere i frammenti.','He joins you on The Bots Ridge, carries the field kit and helps protect the fragments.'))+crew('editor',text('Dalla redazione ti affida la missione di recuperare i dati dell’inchiesta.','From the newsroom, the Editor sends you to recover the investigation’s data.'))+crew('scientist',text('Dopo il salvataggio, la Data Scientist ti guida nella ricostruzione dei dati.','Once rescued, the Data Scientist helps you restore the data.'))+'<hr><p class="note">'+text('Ritratti UEFN di CCIJ, 4 dicembre 2026. Modello 3D e dialoghi adattati per la demo. Le inchieste toccano Gambia, Finlandia, Francia e Nigeria. Le simulazioni sono contrassegnate. Voce sintetica facoltativa.','CCIJ portraits from UEFN, 4 December 2026. 3D model and dialogue adapted for this demo. Investigate elections in The Gambia, Finland, France and Nigeria. Simulations are labelled. Optional synthetic voice.')+'</p>';
@@ -362,6 +372,7 @@ function popupView(kind){
  if(!pop.open)pop.showModal()
 }
 let floorAvailable=false,fromPhoto=false;
+if(custom)document.title=profile.title;
 app=buildScene(touchActor,status,roomStatus);
 (async()=>{
  try{floorAvailable=!!(app.webgl&&await navigator.xr?.isSessionSupported('immersive-ar'))}catch{}
@@ -403,11 +414,11 @@ function openLink(){
  if(!playing())return;
  if(['#3d','#aprile','#april'].includes(location.hash))go('meet');
  if(/^#(ng|gm|fr|fi)$/.test(location.hash))go('country-'+location.hash.slice(1));
- if(location.hash==='#model')modelPicker()
+ if(!custom&&location.hash==='#model')modelPicker()
 }
 window.addEventListener('hashchange',openLink);
 openLink();
-const defaultFile='./Field-Reporter-Android.glb?v=11';
+const defaultFile=profile.model;
 let activeModel=null,sequence=0,waiting=false;
 function modelStatus(){
  if(waiting)return text('Carico il reporter…','Loading reporter…');
@@ -434,7 +445,7 @@ async function loadDefault(){
   if(!res.ok)throw Error('fetch');
   const file=await res.blob();
   if(token!==sequence)return;
-  const info=await app.loadModel(file,true);
+  const info=await app.loadModel(file,profile.bundled);
   if(token===sequence&&info)activeModel=info
  }catch{
   if(app.matched&&token===sequence)notify(text('Caricamento non riuscito. Riprova da Modello.','Loading failed. Retry under Model.'))

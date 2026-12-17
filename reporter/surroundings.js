@@ -1,3 +1,5 @@
+import {contact} from './contact.js?v=15';
+import {profile} from './profiles.js?v=15';
 import * as T from './lib/three.js';
 
 // Use the same metre bias for rendering and picking. WebXR depth is measured
@@ -168,6 +170,7 @@ export function surroundings(scene,session,webgl2){
  const depth=depthLayer(),walls=new Map(),paint=wallMaterial();
  const environmentMesh=environment(scene,paint);
  scene.add(depth.mesh);
+ const glass=contact(scene,depth,profile.glass);
  const eye=new T.Vector3(),sample=new T.Vector3(),ray=new T.Raycaster();
  const polygonTargets=[];
  const guard=volumeGuard(depth,polygonTargets,environmentMesh.targets);
@@ -264,9 +267,9 @@ export function surroundings(scene,session,webgl2){
   u.subVectors(world,eye);ray.far=u.length()-.02;ray.set(eye,u.normalize());
   return !ray.intersectObjects(polygonTargets,false).length&&!ray.intersectObjects(environmentMesh.targets,false).length
  }
- return {blocked:guard.blocked,capture,check,clearance,visible,
+ return {glass,blocked:guard.blocked,capture,check,clearance,visible,
   get mode(){return depth.mesh.visible?'depth':environmentMesh.targets.length?'mesh':polygonTargets.length?'planes':'floor'},
-  dispose(){for(const [plane,obj] of walls)remove(plane,obj);environmentMesh.dispose();paint.dispose();depth.dispose()}
+  dispose(){glass.dispose();for(const [plane,obj] of walls)remove(plane,obj);environmentMesh.dispose();paint.dispose();depth.dispose()}
  }
 }
 

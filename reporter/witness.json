@@ -1,0 +1,66 @@
+{
+  "model": "./Field-Reporter-Android.glb?v=11",
+  "bundled": true,
+  "height": 1.8,
+  "targets": "./targets.mind?v=6",
+  "glass": {
+    "color": 10606847,
+    "width": 0.1,
+    "opacity": 0.16
+  },
+  "title": "WITNESS",
+  "actor": "Ajibola",
+  "triggerIds": [
+    "card"
+  ],
+  "intro": [
+    "Per questa prova ti accompagno io. Apri il frammento e scegli quale documento esaminare.",
+    "I’ll guide you through this demo. Open the fragment and choose a document to examine."
+  ],
+  "question": [
+    "Quante segnalazioni sono state verificate?",
+    "How many reports have been verified?"
+  ],
+  "source": [
+    "Esercizio con dati simulati · Nessuna testimonianza reale",
+    "Simulated data exercise · No real testimony"
+  ],
+  "entries": [
+    {
+      "label": [
+        "Segnalazioni",
+        "Reports"
+      ],
+      "value": 12,
+      "line": [
+        "Il registro raccoglie 12 segnalazioni. Più persone possono descrivere lo stesso episodio.",
+        "The log contains 12 reports. Several people may be describing the same event."
+      ]
+    },
+    {
+      "label": [
+        "Verificate",
+        "Verified"
+      ],
+      "value": 8,
+      "line": [
+        "Per otto segnalazioni abbiamo un secondo riscontro. Le altre quattro restano aperte.",
+        "Eight reports have a second source. Four still need checking."
+      ]
+    },
+    {
+      "label": [
+        "Metodo",
+        "Method"
+      ],
+      "line": [
+        "Confronta luogo, data e documento originale prima di contare gli episodi distinti.",
+        "Compare location, date and original record before counting distinct events."
+      ]
+    }
+  ],
+  "closing": [
+    "Che cosa chiederesti alla persona che era lì?",
+    "What would you ask the person who was there?"
+  ]
+}

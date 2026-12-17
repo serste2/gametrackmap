@@ -1,9 +1,12 @@
+import {contact} from './contact.js?v=15';
+import {depthLayer} from './surroundings.js?v=15';
+import {profile,triggers} from './profiles.js?v=15';
 import {piazza} from './piazza.js';
 import {canyon} from './canyon.js?v=9';
-import {recognition,views} from './references.js?v=6';
+import {recognition} from './references.js?v=15';
 import * as T from './lib/three.js';
 import {actor} from './actor.js?v=9';
-import {floorRoom} from './floor.js?v=9';
+import {floorRoom} from './floor.js?v=15';
 import {choreography,animateCard} from './motion.js?v=11';
 const $=s=>document.getElementById(s);
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -15,7 +18,34 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
  let frameWidth=1.62,focusX=0;
  let permit=null,show=false;
  anchor.visible=false;
+ let demo=null;
+ function stopDemo(){
+  if(!demo)return;
+  demo.glass.dispose();demo.depth.dispose();demo=null
+ }
+ function preview(){
+  if(!permit||!show||room.active||!renderer?.capabilities.isWebGL2)return;
+  stopDemo();
+  const depth=depthLayer();scene.add(depth.mesh);
+  demo={depth,glass:contact(scene,depth,profile.glass),start:performance.now(),pixels:new Float32Array(192*192)}
+ }
+ function simulate(now,dist){
+  const u=(now-demo.start)/5200;
+  if(u>1){stopDemo();return}
+  const {pixels,depth,glass}=demo;
+  const mid=.5+(u-.5)*.62/Math.max(.5,camera.aspect);
+  pixels.fill(0);
+  for(let y=0;y<192;y++)for(let x=0;x<192;x++){
+   const r=Math.hypot((x/192-mid)*camera.aspect,Math.max(0,Math.abs(y/192-.43)-.115));
+   if(r<.055)pixels[y*192+x]=dist-.29+r*5.2
+  }
+  camera.updateMatrixWorld();
+  depth.sync({width:192,height:192,data:pixels.buffer,rawValueToMeters:1,normDepthBufferFromNormView:{matrix:new T.Matrix4().elements}},
+   {projectionMatrix:camera.projectionMatrix.elements,transform:{inverse:{matrix:camera.matrixWorldInverse.elements}}},'float32');
+  glass.update(body)
+ }
  function display(visible){
+   if(!visible)stopDemo();
    show=Boolean(permit&&visible);
    if(!room.active)anchor.visible=show&&!sess;
    canvas.hidden=!show||room.active
@@ -90,6 +120,7 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
    camera.setViewOffset(w,h,0,h*(1.52/(dist*2*Math.tan(camera.fov*Math.PI/360))-.367),w,h);
    player.ring.visible=player.shadow.visible=false;
    paving.draw(camera,body);
+   if(demo)simulate(now,dist);
    if(renderer)renderer.render(scene,camera);else if(soft){soft(scene,camera,w,h);weather.paint(canvas,camera)}
  }
  requestAnimationFrame(tick);
@@ -98,6 +129,7 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
    turntable.scale.setScalar(1);turntable.rotation.set(0,rot,0);view()
  }
  function stop(){
+   stopDemo();
    let a=sess;sess=null;
    if(a){clearTimeout(a.timer);a.stream?.getTracks().forEach(x=>x.stop());
     if(a.controller){
@@ -120,12 +152,12 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
    if(a!==sess)return;
    const width=input.videoWidth||input.width,height=input.videoHeight||input.height;
    if(!a.photo){input.width=width;input.height=height}
-   const observe=recognition();
+   const observe=recognition(profile.views);
    const ctrl=a.controller=new Controller({inputWidth:width,inputHeight:height,warmupTolerance:2,missTolerance:0,maxTrack:1,
      onUpdate:event=>{
       if(sess!==a||a.found||document.hidden||(!a.photo&&video.paused))return;
       const view=observe(event);
-      if(!view)return;
+      if(!view||!triggers.includes(view))return;
       a.found=true;
       queueMicrotask(()=>{
        if(sess!==a||document.hidden)return;
@@ -134,7 +166,7 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
      }
    });
    const metadata=ctrl.addImageTargetsFromBuffer(bytes);
-   if(metadata.dimensions.length!==views.length)throw Error('Target set');
+   if(metadata.dimensions.length!==profile.views.length)throw Error('Target set');
    view();await ctrl.dummyRun(input);if(sess!==a)return;
    clearTimeout(a.timer);a.timer=setTimeout(()=>{note(a,'help');a.timer=setTimeout(()=>fail(a,'unmatched'),60000)},12000);
    if(a.photo){
@@ -158,7 +190,7 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
     await video.play();if(sess!==a)return;
     if(!video.videoWidth)await new Promise(resolve=>video.addEventListener('loadedmetadata',resolve,{once:true}));
     if(sess!==a)return;note(a,'loading');error='unsupported';
-    const [mod,bytes]=await Promise.all([import('./lib/mindar-image.prod.js'),fetch('./targets.mind?v=6').then(r=>{if(!r.ok)throw Error('Target');return r.arrayBuffer()})]);
+    const [mod,bytes]=await Promise.all([import('./lib/mindar-image.prod.js'),fetch(profile.targets).then(r=>{if(!r.ok)throw Error('Target');return r.arrayBuffer()})]);
     await track(a,video,bytes,mod.Controller)
    }catch(e){console.warn('AR',e.name);fail(a,error)}
  }
@@ -215,10 +247,10 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
     input.height=Math.max(1,Math.round(img.naturalHeight*scale));
     input.getContext('2d').drawImage(img,0,0,input.width,input.height);
     note(a,'loading');
-    const [mod,r]=await Promise.all([import('./lib/mindar-image.prod.js'),fetch('./targets.mind?v=6')]);
+    const [mod,r]=await Promise.all([import('./lib/mindar-image.prod.js'),fetch(profile.targets)]);
     if(!r.ok)throw Error('Target');
     await track(a,input,await r.arrayBuffer(),mod.Controller);
    }catch{fail(a,'unmatched')}finally{URL.revokeObjectURL(url)}
  }
- return {photo,start,stop,lock,display,get matched(){return permit},room,flags,loadModel,webgl:!!renderer,turn(){aim+=Math.PI/2},front(){aim=0},get live(){return !!sess},get visible(){return anchor.visible}}
+ return {preview,canPreview:!!renderer?.capabilities.isWebGL2,photo,start,stop,lock,display,get matched(){return permit},room,flags,loadModel,webgl:!!renderer,turn(){aim+=Math.PI/2},front(){aim=0},get live(){return !!sess},get visible(){return anchor.visible}}
 }

@@ -1,8 +1,9 @@
+import {profile} from './profiles.js?v=15';
 import * as T from './lib/three.js';
-import {surroundings} from './surroundings.js?v=13';
+import {surroundings} from './surroundings.js?v=15';
 
 // The 3D preview fits the model into a studio frame. WebXR world units are metres.
-export const LIFE_HEIGHT=1.80, STUDIO_HEIGHT=1.94;
+export const LIFE_HEIGHT=profile.height, STUDIO_HEIGHT=1.94;
 const up=Math.cos(12*Math.PI/180);
 export function floorCheck(matrix,eye){
  if(!matrix||!Number.isFinite(matrix[5]+matrix[12]+matrix[13]+matrix[14]+eye.x+eye.y+eye.z))return 'search';
@@ -134,6 +135,7 @@ export function floorRoom({renderer,scene,root,turntable,player,update,reset,onR
  }
  function draw(s,t,frame){
   if(current!==s||!frame||!s.source)return;
+  s.space.glass.update(null);
   const pose=frame.getViewerPose(s.base);
   if(!pose||pose.emulatedPosition){
    root.visible=false;s.space.capture(frame,null,s.base);invalid(s,'relocalize');return
@@ -178,12 +180,13 @@ export function floorRoom({renderer,scene,root,turntable,player,update,reset,onR
      }
     }
     if(s.collision!=null){
-     root.visible=false;
+     if(s.space.mode!=='depth')root.visible=false;
      if(t-s.collision>900&&s.clearAt==null){
       release(s);s.start=t;tell(s,'occupied');s.last=t;
       renderer.render(scene,camera);return
      }
     }else tell(s,'placed');
+    if(root.visible)s.space.glass.update(body);
     const offset=body.position.x*LIFE_HEIGHT/STUDIO_HEIGHT;
     shade.position.set(offset*Math.cos(turntable.rotation.y),.003,-.06-offset*Math.sin(turntable.rotation.y));
     shade.rotation.z=turntable.rotation.y
