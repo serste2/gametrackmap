@@ -2,7 +2,7 @@ import {cameraBlur} from './xr-blur.js?v=19';
 import {heading,wrap} from './light.js?v=16';
 import {profile} from './profiles.js?v=15';
 import * as T from './lib/three.js';
-import {surroundings} from './surroundings.js?v=21';
+import {surroundings} from './surroundings.js?v=22';
 
 // The 3D preview fits the model into a studio frame. WebXR world units are metres.
 export const LIFE_HEIGHT=profile.height, STUDIO_HEIGHT=1.94;
@@ -120,32 +120,42 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
   tell(s,label)
  }
  function probe(s,t,frame){
-  let hit,pose;
-  try{
-   hit=frame.getHitTestResults(s.tapSource||s.source)[0];
-   pose=hit?.getPose(s.base);
-  }catch{}
-  if(!pose){invalid(s,t-s.start>8500?'helpFloor':'search');return}
-  const matrix=pose.transform.matrix,check=floorCheck(matrix,eye,s.free);
-  if(check!=='candidate'){invalid(s,check);return}
+  let hits=[],floor=null,hit,matrix,reason='search',best=Infinity;
+  try{hits=frame.getHitTestResults(s.tapSource||s.source)}catch{}
   if(s.floor){
    let fp;try{fp=frame.getPose(s.floor,s.base)}catch{}
-   if(fp&&!fp.emulatedPosition){
-    const floor=fp.transform.position.y;
-    if(eye.y-floor>.85&&Math.abs(matrix[13]-floor)>.22){invalid(s,'lower');return}
-   }
+   const y=fp?.transform?.position?.y;
+   if(!fp?.emulatedPosition&&Number.isFinite(y)&&eye.y-y>.6)floor=y
   }
+  // Prefer a measured floor. With no floor reference, use the lowest
+  // plausible horizontal surface and remember it across later furniture hits.
+  for(const candidate of hits){
+   let pose;try{pose=candidate.getPose(s.base)}catch{continue}
+   if(!pose||pose.emulatedPosition)continue;
+   const m=pose.transform.matrix,y=m[13];
+   const status=floorCheck(m,eye,s.free);
+   if(status!=='candidate'){if(reason==='search')reason=status;continue}
+   if(floor!==null?Math.abs(y-floor)>.15:
+     ((s.floorY!=null&&y>s.floorY+.14)||(s.floorY==null&&eye.y-y<1.02))){
+    reason='lower';continue
+   }
+   const score=floor===null?y:Math.abs(y-floor);
+   if(score<best){best=score;hit=candidate;matrix=m}
+  }
+  if(!hit){invalid(s,reason==='search'&&t-s.start>8500?'helpFloor':reason);return}
+  if(floor!==null)s.floorY=floor;
   point.set(matrix[12],matrix[13],matrix[14]);
   const deviation=wrap(Math.atan2(point.x-eye.x,eye.z-point.z)-s.axis);
   if(!s.free&&Math.abs(deviation)>.16){invalid(s,deviation>0?'backLeft':'backRight');return}
   const issue=s.space.check(point,Math.atan2(eye.x-point.x,eye.z-point.z),s.free);
   if(issue){invalid(s,issue);return}
   const pos=mark.g.position;
-  if(s.since===null||t-s.lastHit>(s.free?550:250)||pos.distanceTo(point)>.16||Math.abs(pos.y-point.y)>.05){
+  if(s.since===null||t-s.lastHit>(s.free?2200:900)||pos.distanceTo(point)>.16||Math.abs(pos.y-point.y)>.05){
    pos.copy(point);s.since=t;s.confirm=false
   }else if(!s.free||pos.distanceTo(point)>.025)pos.lerp(point,s.free?.19:.43);
   s.lastHit=t;
-  mark.g.visible=true;s.ready=t-s.since>=(s.free?260:400);mark.ready(s.ready);
+  mark.g.visible=true;s.ready=t-s.since>=(s.free?190:400);mark.ready(s.ready);
+  if(s.ready&&floor===null)s.floorY=s.floorY==null?point.y:Math.min(s.floorY,point.y);
   mark.gauge.visible=s.free&&s.ready;
   mark.gauge.rotation.y=Math.atan2(eye.x-pos.x,eye.z-pos.z);
   if(s.confirm&&s.ready){
@@ -226,7 +236,7 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
    if(s.free){
     const v=pose.views[0];s.view=v?{inv:new T.Matrix4().fromArray(v.projectionMatrix).invert(),world:new T.Matrix4().fromArray(v.transform.matrix)}:null;
     if(s.pending)invalid(s,'steady');
-    else if(t-s.start<1500||!s.space.detailed)invalid(s,t-s.start>6500?'limitedRoom':'survey');
+    else if(t-s.start<850)invalid(s,'survey');
     else probe(s,t,frame)
    }
    else if(s.axis==null)invalid(s,s.look==null?'levelView':'frameScene');
@@ -268,6 +278,7 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
    session.requestReferenceSpace('local-floor').then(space=>{if(current===s)s.floor=space}).catch(()=>{});
    s.rebase=e=>{
     if(current!==s)return;
+    s.floorY=null;
     if(!s.placed){relocate();return}
     s.space.memory.reset();
     if(e?.transform?.inverse?.matrix){
@@ -300,8 +311,7 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
   const s=current;
   if(!s?.placed){
    if(!s?.free){if(s?.axis!=null)confirm();return}
-   if(!s.view||!s.space.detailed||s.pending||!w||!h||s.message==='survey')return;
-   if(!s.tapSource&&s.ready&&Math.hypot(x-w/2,y-h/2)<34){confirm();return}
+   if(!s.view||s.pending||!w||!h||s.message==='survey')return;
    if(!globalThis.XRRay){tell(s,'centerOnly');return}
    const d=new T.Vector3(x/w*2-1,1-y/h*2,.5).applyMatrix4(s.view.inv).transformDirection(s.view.world);
    if(d.y>-.08){tell(s,'lower');return}

@@ -247,8 +247,8 @@ export function surroundings(scene,session,webgl2,privateView=false){
   return false
  }
  function check(pt,yaw,compact=false){
-  if(wallNear(pt,compact?.34:.61))return 'wall';
-  if(memory.near(pt,compact?.31:.47,depth)||guard.blocked(pt,null,null,compact?yaw:null)||environmentMesh.occupied(pt))return 'occupied';
+  if(wallNear(pt,compact?.24:.61))return 'wall';
+  if(memory.near(pt,compact?.19:.47,depth)||guard.blocked(pt,null,null,compact?yaw:null)||environmentMesh.occupied(pt))return 'occupied';
   return ''
  }
  const side=new T.Vector3();
@@ -331,8 +331,8 @@ export function volumeGuard(depth,planes,meshes){
    last=i
   }
   for(const b of bands)if(!b.isEmpty()){
-   b.expandByScalar(GAP);
-   b.min.y=Math.max(base.y+.055,b.min.y);
+   b.expandByScalar(yaw===null?GAP:.04);
+   b.min.y=Math.max(base.y+(yaw===null?.055:.085),b.min.y);
    bounds.union(b)
   }
   if(bounds.isEmpty())return false;
@@ -356,7 +356,7 @@ export function volumeGuard(depth,planes,meshes){
    if(!bounds.containsPoint(p))continue;
    const k=Math.floor((p.y-base.y)*10);
    for(let l=Math.max(0,k-1);l<=Math.min(23,k+1);l++)
-    if(bands[l].containsPoint(p)){if(++hits>=2)return true;break}
+    if(bands[l].containsPoint(p)){if(++hits>=(yaw===null?2:5))return true;break}
   }
   return false
  }

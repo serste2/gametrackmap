@@ -2,7 +2,7 @@ import {newsWire} from './coverage.js?v=9';
 import {dossiers} from './dispatches.js?v=5';
 import {speechTrack} from './voice.js?v=11';
 import {profile,custom,triggers as views,interview} from './profiles.js?v=15';
-import {buildScene} from './stage.js?v=21';
+import {buildScene} from './stage.js?v=22';
 import {newsroom} from './desk.js?v=19';
 import {roll2027} from './election.js?v=5';
 const lab=new URLSearchParams(location.search).get('room')==='1';
@@ -156,6 +156,7 @@ function sheet(open){
  if(aligning)$('roomHint').textContent=text('Punta il telefono verso la sala e tocca qui per fissare la direzione.','Aim the phone towards the room and tap here to set the direction.');
  $('xrOpen').innerHTML=svg(open?'x':'talk')+text(open?'Riduci':'Dialogo',open?'Minimize':'Dialogue')
 }
+$('roomDialogue').style.cssText='scrollbar-width:none;contain:paint;clip-path:inset(0 round 14px)';
 function roomLabels(){
  const code=roomState;
  $('xrLanguage').textContent=lang==='it'?'EN':'IT';
@@ -173,8 +174,9 @@ function roomLabels(){
  $('floorTitle').textContent=ready?text('Punto a ','Spot at ')+fmt(range)+' m':text('Corso Matteotti · Prova AR','Corso Matteotti · AR test');
  $('floorMsg').textContent=code==='placed'?'':tr(ready&&app.room.sensing!=='floor'?app.room.sensing:code);
  if(lab&&!placed)$('floorTitle').textContent=ready?text('Punto a ','Spot at ')+fmt(range)+' m':text('Scansione ambiente','Room scan');
- if(ready&&lab)$('floorMsg').textContent=text('Asta di 1,80 m · Conferma o cambia punto.','1.80 m guide · Confirm or tap another spot.');
- if(ready)$('floorMsg').textContent+=' · '+(app.room.oriented?text('Luce orientata','Aligned lighting'):text('Luce simulata','Simulated lighting'));
+ if(ready&&lab)$('floorMsg').textContent=text('Asta di 1,80 m · Conferma o cambia punto','1.80 m guide · Confirm or tap another spot');
+ if(ready&&lab&&app.room.sensing==='floor')$('floorMsg').textContent=text('Solo piano · verifica che sia il pavimento e che lo spazio sia libero.','Plane only · check the floor and clearance yourself.');
+ else if(ready)$('floorMsg').textContent+=' · '+(app.room.oriented?text('Luce orientata','Aligned lighting'):text('Luce simulata','Simulated lighting'));
  sheet(placed&&showSheet)
 }
 function roomStatus(code,distance=0){
@@ -254,14 +256,14 @@ function render(speak=true){
   }
   if(lab||masked){
    title='<h2>'+text('Prova nel tuo ambiente','Try your space')+'</h2>';
-   txt=text('In AR esplora la stanza da fermo. Tocca il pavimento libero da 80 cm in poi. Conferma il cerchio verde e alza il telefono per vedere il viso. Ajibola è alto 1,80 m in AR. Le sagome sfumate sono sperimentali e possono mancare persone o veicoli. Il video filtrato è solo un’anteprima.','In AR, scan your surroundings while standing still. Tap a clear floor spot at least 80 cm away. Confirm the green ring and tilt up to see his face. Ajibola is 1.80 m tall in AR. Experimental blur may miss people or vehicles. Filtered video is a preview only.');
+   txt=text('Inquadra il pavimento e tocca un punto libero da 80 cm in poi. Conferma il cerchio verde. Per vedere Ajibola intero (1,80 m), prova a circa 2 m. Le sagome sfumate sono sperimentali e possono mancare persone o veicoli. Il video filtrato è solo un’anteprima.','In AR, scan your surroundings while standing still. Tap a clear floor spot at least 80 cm away. Confirm the green ring and tilt up to see his face. Ajibola is 1.80 m tall in AR. Experimental blur may miss people or vehicles. Filtered video is a preview only.');
    items=(floorAvailable?protectedAR+(masked?'':action('floor',text('AR · camera normale','AR · regular camera'),'pin')):'')+liveOption+flat;
   }else if(floorAvailable)items=protectedAR+action('floor',text('AR senza filtro','Unfiltered AR'),'pin')+flat;
  }else if(screen==='error'){
-  const xr=!!app.matched&&['noXR','xrDenied','xrFailed'].includes(state);
+  const xr=!!app.matched&&['depthMissing','noXR','xrDenied','xrFailed'].includes(state);
   title='<h2>'+text(xr?'AR in scala reale':'Scansione interrotta',xr?'Life-size AR':'Scan interrupted')+'</h2>';
   txt=tr(state);items=xr?(state==='noXR'?flat:enter+flat):masked?action('mask',text('Riprova con filtro','Retry masked scan'))+choose:startAR+choose
-  if(app.matched&&['depthMissing','xrFailed','xrDenied','noXR','maskFailed'].includes(state))items=liveOption+flat;
+  if(app.matched&&['depthMissing','xrFailed','xrDenied','noXR','maskFailed'].includes(state))items=(!masked&&floorAvailable&&state==='depthMissing'?action('floor',text('Prova AR senza filtro','Try unfiltered AR'),'pin'):'')+liveOption+flat;
  }else{
   const v=desk.view(screen);({txt,title,items,before,after,over,speak:speech}=v)
  }
@@ -510,10 +512,10 @@ $('models').onclick=modelPicker;
 
 if(lab){
  app.testRoom();screen='prepare';render(false);loadDefault();
- const status=document.createElement('div');status.style.cssText='position:absolute;top:calc(68px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);white-space:nowrap;pointer-events:none;color:white;background:#102f33dd;border-radius:12px;padding:4px 9px;font:12px system-ui';
+ const status=document.createElement('div');status.hidden=true;status.style.cssText='position:absolute;top:calc(68px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);white-space:nowrap;pointer-events:none;color:white;background:#102f33dd;border-radius:12px;padding:4px 9px;font:12px system-ui';
  $('roomUI').append(status);
  setInterval(()=>{
-  status.hidden=!app.room.active||app.room.placed;
+  status.hidden=!app.room.active||app.room.placed||roomState==='ready';
   if(status.hidden)return;
   const [points,walls,meshes]=app.room.survey;
   status.textContent=points||walls||meshes?text(points+' campioni · '+walls+' piani verticali · '+meshes+' mesh',points+' samples · '+walls+' vertical planes · '+meshes+' meshes'):text('Cerco superfici e volumi','Looking for surfaces and volumes')

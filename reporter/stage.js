@@ -1,14 +1,14 @@
 import {protect} from './privacy.js?v=19';
 import {daylight} from './light.js?v=16';
 import {contact} from './contact.js?v=21';
-import {depthLayer} from './surroundings.js?v=21';
+import {depthLayer} from './surroundings.js?v=22';
 import {profile,triggers} from './profiles.js?v=15';
 import {piazza} from './piazza.js';
 import {canyon} from './canyon.js?v=9';
 import {recognition} from './references.js?v=15';
 import * as T from './lib/three.js';
 import {actor} from './actor.js?v=9';
-import {floorRoom} from './floor.js?v=21';
+import {floorRoom} from './floor.js?v=22';
 import {choreography,animateCard} from './motion.js?v=11';
 const $=s=>document.getElementById(s);
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -114,6 +114,7 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
    lighting.update(now,room.active);
    const t=now*.001,k=reduced.matches?1:1-Math.exp(-dt*11);
    const motion=performanceRig.frame(flags,now,reduced.matches,glance,space);
+   if(room.active)motion.opening*=.24;
    motion.voice=flags.talk>now&&flags.speech?flags.speech.sample(now):null;
    body.position.x=motion.offset*1.94/1.8;
    looking+=((now<flags.look?1:0)-looking)*k;
