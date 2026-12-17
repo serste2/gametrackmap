@@ -1,3 +1,4 @@
+import {piazza} from './piazza.js';
 import {canyon} from './canyon.js?v=9';
 import {recognition,views} from './references.js?v=6';
 import * as T from './lib/three.js';
@@ -7,6 +8,7 @@ import {choreography,animateCard} from './motion.js?v=11';
 const $=s=>document.getElementById(s);
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 export function buildScene(onPick,onStatus,onRoom=()=>{}){
+ const paving=piazza($('light'),T);
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(),anchor=new T.Group(),body=new T.Group(),turntable=new T.Group();
  scene.add(anchor);anchor.add(turntable);turntable.add(body);
  const player=actor(body),performanceRig=choreography(),weather=canyon(body);
@@ -25,7 +27,7 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
  let loaded=null,job=0;
  function restore(){
    if(!loaded)return;
-   loaded.dispose();loaded=null;
+   loaded.dispose();loaded=null;paving.bind(null);
    player.root.visible=true;host.add(player.shard);player.shard.position.copy(origin);
    player.root.add(player.bars,player.arrow,player.ring,player.shadow)
  }
@@ -38,7 +40,7 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
    const {readModel}=await import('./model.js?v=11');
    const fresh=await readModel(await file.arrayBuffer(),bundled);
    if(current!==job){fresh.dispose();return null}
-   restore();loaded=fresh;body.add(fresh.pivot,player.shard,player.bars,player.arrow,player.ring,player.shadow);
+   restore();loaded=fresh;paving.bind(fresh.pivot);body.add(fresh.pivot,player.shard,player.bars,player.arrow,player.ring,player.shadow);
    player.root.visible=false;aim=0;
    return {bundled,triangles:fresh.triangles,mb:fresh.mb}
  }
@@ -55,7 +57,7 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
  function view(){
    if(room.active)return;
    w=stage.clientWidth;h=stage.clientHeight;if(!w||!h)return;
-   renderer?.setSize(w,h,false);camera.aspect=w/h;
+   paving.layout(w,h);renderer?.setSize(w,h,false);camera.aspect=w/h;
    camera.fov=28;camera.near=.04;camera.far=100;camera.updateProjectionMatrix()
  }
  new ResizeObserver(view).observe(stage);view();
@@ -81,10 +83,13 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
    const width=flags.phase==='end'?2.48:flags.open||flags.data?2.16:1.62;
    const ease=reduced.matches?1:1-Math.exp(-dt*4.8);
    frameWidth+=(width-frameWidth)*ease;
-   const dist=Math.max(2.42,frameWidth/camera.aspect)/(2*Math.tan(camera.fov*Math.PI/360));
+   const dist=Math.max(2.55,Math.min(3.55,frameWidth/camera.aspect))/(2*Math.tan(camera.fov*Math.PI/360));
    focusX+=((body.position.x*.89+(flags.phase==='end'?.095:0))-focusX)*ease;
    const cx=focusX;
-   camera.position.set(cx,.986+dist*.09,dist);camera.lookAt(cx,.986,0);
+   camera.position.set(cx,1.52,dist);camera.lookAt(cx,1.52,0);
+   camera.setViewOffset(w,h,0,h*(1.52/(dist*2*Math.tan(camera.fov*Math.PI/360))-.367),w,h);
+   player.ring.visible=player.shadow.visible=false;
+   paving.draw(camera,body);
    if(renderer)renderer.render(scene,camera);else if(soft){soft(scene,camera,w,h);weather.paint(canvas,camera)}
  }
  requestAnimationFrame(tick);

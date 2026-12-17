@@ -326,3 +326,7 @@ body.locked .paper img{margin:auto;max-height:76svh}
 @keyframes heartbeat{0%,100%{box-shadow:0 0 0 0 transparent}50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--signal) 23%,transparent),0 0 12px var(--tone)}}
 @media(max-width:740px){.wireTitle{margin-top:12px}.wireBadge{bottom:9px;font-size:.775rem;padding:6px 9px}.countries .day{font-size:.84rem}}
 @media(prefers-reduced-motion:reduce){.countries .fresh::before,.countries .fresh .elect b,.breaking i,.newsType i,.wireBadge:before{animation:none}}
+body.play:not(.locked):not(.ar) #light{background:#fcebcf url(card.webp) center var(--threshold,0px)/var(--facade,100%) auto no-repeat;pointer-events:none}
+#light canvas,#light::after{position:absolute;inset:0;width:100%;height:100%;display:block}
+body.play:not(.locked):not(.ar) #light::after{content:"";background:linear-gradient(180deg,#efae570b 54%,#142d2609 77%,#0d26251e 100%)}
+body.locked #light canvas{display:none}

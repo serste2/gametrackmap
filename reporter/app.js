@@ -2,7 +2,7 @@ import {newsWire} from './coverage.js?v=9';
 import {dossiers} from './dispatches.js?v=5';
 import {speechTrack} from './voice.js?v=11';
 import {views} from './references.js?v=6';
-import {buildScene} from './stage.js?v=11';
+import {buildScene} from './stage.js?v=12';
 import {newsroom} from './desk.js?v=9';
 import {roll2027} from './election.js?v=5';
 const $=s=>document.getElementById(s);
