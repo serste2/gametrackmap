@@ -1,3 +1,4 @@
+import {daylight} from './light.js?v=16';
 import {contact} from './contact.js?v=15';
 import {depthLayer} from './surroundings.js?v=15';
 import {profile,triggers} from './profiles.js?v=15';
@@ -6,7 +7,7 @@ import {canyon} from './canyon.js?v=9';
 import {recognition} from './references.js?v=15';
 import * as T from './lib/three.js';
 import {actor} from './actor.js?v=9';
-import {floorRoom} from './floor.js?v=15';
+import {floorRoom} from './floor.js?v=16';
 import {choreography,animateCard} from './motion.js?v=11';
 const $=s=>document.getElementById(s);
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -74,16 +75,14 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
    player.root.visible=false;aim=0;
    return {bundled,triangles:fresh.triangles,mb:fresh.mb}
  }
- scene.add(new T.HemisphereLight(0xfffaff,0xffdbcd,1.63));
- function light(col,i,pos){let l=new T.DirectionalLight(col,i);l.position.set(...pos);scene.add(l)}
- light(0xfff0da,2.1,[-4,6,4]);light(0xbdeaff,1.07,[4,1,2]);light(0x74ffe2,3.8,[.8,2,-3]);
  const canvas=$('canvas'),stage=$('stage'),video=$('video');
  let renderer=null,soft=null,last=0;
  try{renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.85))}catch(e){import('./software.js?v=8').then(m=>soft=m.raster(canvas))}
+ const lighting=daylight(scene,anchor,body,renderer);
  const flags={talk:0,won:false,data:false,look:0,phase:'home',since:0,topic:-1,visited:0,open:false};
  let sess=null,w,h,drag,rot=0,aim=0,looking=0;
  const probe=new T.Vector3();
- const room=floorRoom({renderer,scene,root:anchor,body,turntable,player,update,walking:()=>flags.phase==='end',reset,onRoom,onPick,hitPart,onPin:performanceRig.reset});
+ const room=floorRoom({lighting,renderer,scene,root:anchor,body,turntable,player,update,walking:()=>flags.phase==='end',reset,onRoom,onPick,hitPart,onPin:performanceRig.reset});
  function view(){
    if(room.active)return;
    w=stage.clientWidth;h=stage.clientHeight;if(!w||!h)return;
@@ -92,6 +91,7 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
  }
  new ResizeObserver(view).observe(stage);view();
  function update(now,dt,glance=0,space=1){
+   lighting.update(now,room.active);
    const t=now*.001,k=reduced.matches?1:1-Math.exp(-dt*11);
    const motion=performanceRig.frame(flags,now,reduced.matches,glance,space);
    motion.voice=flags.talk>now&&flags.speech?flags.speech.sample(now):null;

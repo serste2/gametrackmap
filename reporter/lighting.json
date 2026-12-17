@@ -1,0 +1,11 @@
+{
+  "latitude": 43.11,
+  "longitude": 12.39,
+  "backgroundBearing": null,
+  "default": "mixed",
+  "days": {},
+  "examples": {
+    "2027-04-14": "cloud",
+    "2027-04-17": "sun"
+  }
+}

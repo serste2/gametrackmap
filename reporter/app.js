@@ -2,7 +2,7 @@ import {newsWire} from './coverage.js?v=9';
 import {dossiers} from './dispatches.js?v=5';
 import {speechTrack} from './voice.js?v=11';
 import {profile,custom,triggers as views,interview} from './profiles.js?v=15';
-import {buildScene} from './stage.js?v=15';
+import {buildScene} from './stage.js?v=16';
 import {newsroom} from './desk.js?v=9';
 import {roll2027} from './election.js?v=5';
 const $=s=>document.getElementById(s);
@@ -19,6 +19,11 @@ function thumbnails(){
 }
 const text=(it,en)=>lang==='en'?en:it;
 const copy={enlarge:['Apri immagine','Open image'],models:['Modello','Model'],move:['Sposta','Move'],
+ frameScene:['Centra il portale o l’area sullo sfondo. In prova scegli un punto fisso.','Centre the doorway or site in the background. For testing, choose any fixed landmark.'],
+ levelView:['Alza il telefono verso lo sfondo.','Raise the phone towards the background.'],
+ lowerAim:['Ora abbassa il telefono verso il suolo senza girarti.','Now tilt down towards the ground without turning.'],
+ backLeft:['← Ruota a sinistra per tornare verso lo sfondo scelto.','← Turn left to face your chosen background.'],
+ backRight:['Ruota a destra per tornare verso lo sfondo scelto →','Turn right to face your chosen background →'],
  opening:['Avvio AR…','Starting AR…'],search:['Inquadra il pavimento','Aim at the floor'],
  helpFloor:['Cerca una zona illuminata con dettagli visibili. Muovi lentamente il telefono da un lato all’altro.','Look for a well-lit, textured area. Move your phone slowly from side to side.'],
  wall:['Troppo vicino a una parete. Sposta il cerchio verso uno spazio libero.','Too close to a wall. Move the ring into a clear space.'],
@@ -165,10 +170,11 @@ function roomLabels(){
  $('floorAim').hidden=placed||ready||code==='steady'||code==='opening';
  $('roomControls').hidden=!placed;
  $('floorInstructions').hidden=placed&&code==='placed';
- $('place').hidden=!ready;
- $('place').textContent=text('Posiziona qui','Place here');
+ $('place').hidden=!ready&&code!=='frameScene';
+ $('place').textContent=code==='frameScene'?text('Conferma sfondo','Confirm background'):text('Posiziona qui','Place here');
  $('floorTitle').textContent=ready?text('Punto a ','Spot at ')+fmt(range)+' m':text('Corso Matteotti · Prova AR','Corso Matteotti · AR test');
  $('floorMsg').textContent=code==='placed'?'':tr(ready&&app.room.sensing!=='floor'?app.room.sensing:code);
+ if(ready)$('floorMsg').textContent+=' · '+(app.room.oriented?text('Luce orientata','Aligned lighting'):text('Luce simulata','Simulated lighting'));
  sheet(placed&&showSheet)
 }
 function roomStatus(code,distance=0){
@@ -212,7 +218,7 @@ function render(speak=true){
  tools();let txt='',title='',items='',markup='',before='',after='',person='reporter',over='',speech='';
  const choose=action('photo',text('Scegli una foto','Choose a photo'),'cube');
  const startAR=action('ar',text('Avvia la scansione','Start scanning'),'scan','primary');
- const enter=action('floor',text('Cerca il pavimento','Find the floor'),'pin','primary');
+ const enter=action('floor',text('Inquadra lo sfondo','Frame the background'),'pin','primary');
  const flat=action('continue',text('Continua in 3D','Continue in 3D'),'cube');
  if(home){
   title='<h1>Field <span>Reporter</span></h1>';
@@ -234,7 +240,7 @@ function render(speak=true){
   items=action('home',text('Annulla scansione','Cancel scan'),'x');
  }else if(screen==='prepare'){
   title='<div class="over">'+text('Immagine riconosciuta','Image recognised')+' · '+viewName(app.matched)+'</div><h2>'+text('Scegli dove farlo apparire','Choose where to place him')+'</h2>';
-  txt=text('Puoi distogliere la fotocamera dall’immagine. Inquadra un punto libero sul pavimento a 2–3 metri. Quando il cerchio diventa verde, tocca «Posiziona qui». Il reporter è alto '+profile.height.toFixed(2).replace('.',',')+' m.','You can move away from the image. Aim at a clear spot on the floor 2–3 metres away. When the ring turns green, tap “Place here”. The reporter is '+profile.height.toFixed(2)+' m tall.');
+  txt=text('Centra il portale o l’area della tappa. Conferma lo sfondo e abbassa il telefono verso il selciato a 2–3 metri, senza girarti. Quando il cerchio è verde, posiziona il personaggio.','Centre the doorway or site. Confirm your background, then tilt down towards the ground 2–3 metres ahead without turning. Place the character when the ring turns green.');
   items=enter+flat;
   if(!floorAvailable){
    title='<h2>'+text('Immagine riconosciuta','Image recognised')+'</h2>';
@@ -364,7 +370,7 @@ function popupView(kind){
   $('inside').innerHTML='<div class="paper"><img src="'+view.file+'" alt="'+viewName(view)+'"><div><div class="over">05 / CCIJ · Corso Matteotti</div><h2>'+viewName(view)+'</h2><p>'+text(...view.caption)+'</p><div class="switchView">'+views.map((v,i)=>'<button data-ref="'+i+'" aria-pressed="'+(i===selected)+'">'+viewName(v)+'</button>').join('')+'</div><div id="qr"></div><nav><button class="minor" id="print">'+text('Stampa','Print')+'</button><a href="'+view.file+'" download>'+text('Scarica','Download')+'</a></nav><p class="note">'+text('Apri l’app con il QR sul telefono, avvia la scansione e inquadra l’immagine. La veduta e il dettaglio sono riferimenti di prova.','Open the app with the QR on your phone, start scanning and frame the image. The streetscape and detail are test references.')+'</p></div></div>';
   $('inside').querySelectorAll('[data-ref]').forEach(b=>b.onclick=()=>{selected=Number(b.dataset.ref);popupView('marker')});
   $('print').onclick=()=>print();
-  let qr=qrcode(0,'M');qr.addData(location.origin+location.pathname+'?lang='+lang+(custom?'&experience='+encodeURIComponent(new URLSearchParams(location.search).get('experience')):''));qr.make();$('qr').innerHTML=qr.createSvgTag({cellSize:4,margin:16,scalable:true});
+  let qr=qrcode(0,'M');const link=new URL(location.href);link.hash='';link.searchParams.set('lang',lang);qr.addData(link.href);qr.make();$('qr').innerHTML=qr.createSvgTag({cellSize:4,margin:16,scalable:true});
  }else{
   let crew=(k,s)=>'<div class="portraitRow">'+avatar(k)+'<div><h3>'+name[k]+'</h3><p>'+s+'</p></div></div>';
   $('inside').innerHTML='<div class="over">CCIJ / THE DATA VAULT CANYON</div><h2>'+text('La squadra','The team')+'</h2>'+crew('reporter',text('Ti accompagna su The Bots Ridge. Porta il kit da campo e ti aiuta a proteggere i frammenti.','He joins you on The Bots Ridge, carries the field kit and helps protect the fragments.'))+crew('editor',text('Dalla redazione ti affida la missione di recuperare i dati dell’inchiesta.','From the newsroom, the Editor sends you to recover the investigation’s data.'))+crew('scientist',text('Dopo il salvataggio, la Data Scientist ti guida nella ricostruzione dei dati.','Once rescued, the Data Scientist helps you restore the data.'))+'<hr><p class="note">'+text('Ritratti UEFN di CCIJ, 4 dicembre 2026. Modello 3D e dialoghi adattati per la demo. Le inchieste toccano Gambia, Finlandia, Francia e Nigeria. Le simulazioni sono contrassegnate. Voce sintetica facoltativa.','CCIJ portraits from UEFN, 4 December 2026. 3D model and dialogue adapted for this demo. Investigate elections in The Gambia, Finland, France and Nigeria. Simulations are labelled. Optional synthetic voice.')+'</p>';

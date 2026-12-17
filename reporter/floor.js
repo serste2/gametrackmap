@@ -1,3 +1,4 @@
+import {heading,wrap} from './light.js?v=16';
 import {profile} from './profiles.js?v=15';
 import * as T from './lib/three.js';
 import {surroundings} from './surroundings.js?v=15';
@@ -42,7 +43,7 @@ function groundShadow(){
  mesh.rotation.x=-Math.PI/2;mesh.position.set(0,.003,-.06);mesh.visible=false;
  return mesh
 }
-export function floorRoom({renderer,scene,root,turntable,player,update,reset,onRoom,onPick,hitPart,body,onPin,walking}){
+export function floorRoom({lighting,renderer,scene,root,turntable,player,update,reset,onRoom,onPick,hitPart,body,onPin,walking}){
  const xr=renderer?.xr;
  const camera=new T.PerspectiveCamera(60,1,.04,40);
  const mark=target(),shade=groundShadow();scene.add(mark.g);root.add(shade);
@@ -64,7 +65,7 @@ export function floorRoom({renderer,scene,root,turntable,player,update,reset,onR
  }
  function finish(s,reason){
   if(current!==s)return;
-  release(s);s.space?.dispose();current=null;
+  lighting.listen(false);release(s);s.space?.dispose();current=null;
   try{s.source?.cancel()}catch{}
   s.base?.removeEventListener('reset',s.rebase);
   if(xr){xr.setAnimationLoop(null);xr.enabled=false}
@@ -73,10 +74,13 @@ export function floorRoom({renderer,scene,root,turntable,player,update,reset,onR
  }
  function relocate(){
   const s=current;if(!s?.source)return;
-  release(s);s.start=performance.now();tell(s,'search')
+  release(s);s.axis=null;s.look=null;s.start=performance.now();tell(s,'levelView')
  }
  function confirm(){
   const s=current;
+  if(s?.message==='frameScene'&&s.axis==null&&Number.isFinite(s.look)){
+   s.axis=s.look;lighting.align(s.axis);s.start=performance.now();tell(s,'lowerAim');return
+  }
   if(!s?.ready||s.placed||!mark.g.visible)return;
   want.copy(mark.g.position);s.confirm=true
  }
@@ -119,6 +123,8 @@ export function floorRoom({renderer,scene,root,turntable,player,update,reset,onR
    }
   }
   point.set(matrix[12],matrix[13],matrix[14]);
+  const deviation=wrap(Math.atan2(point.x-eye.x,eye.z-point.z)-s.axis);
+  if(Math.abs(deviation)>.16){invalid(s,deviation>0?'backLeft':'backRight');return}
   const issue=s.space.check(point,Math.atan2(eye.x-point.x,eye.z-point.z));
   if(issue){invalid(s,issue);return}
   const pos=mark.g.position;
@@ -191,7 +197,14 @@ export function floorRoom({renderer,scene,root,turntable,player,update,reset,onR
     shade.position.set(offset*Math.cos(turntable.rotation.y),.003,-.06-offset*Math.sin(turntable.rotation.y));
     shade.rotation.z=turntable.rotation.y
    }
-  }else probe(s,t,frame);
+  }else{
+   s.look=heading(pose.transform.matrix);
+   if(s.axis==null)invalid(s,s.look==null?'levelView':'frameScene');
+   else if(s.look==null)invalid(s,'levelView');
+   else if(Math.abs(wrap(s.look-s.axis))>.16)invalid(s,wrap(s.look-s.axis)>0?'backLeft':'backRight');
+   else if(pose.transform.matrix[9]<.12)invalid(s,'lowerAim');
+   else probe(s,t,frame)
+  }
   s.last=t;
   renderer.render(scene,camera)
  }
@@ -203,7 +216,7 @@ export function floorRoom({renderer,scene,root,turntable,player,update,reset,onR
   root.visible=false;player.ring.visible=player.shadow.visible=false;
   root.position.set(0,0,0);root.rotation.set(0,0,0);
   turntable.rotation.set(0,0,0);turntable.scale.setScalar(LIFE_HEIGHT/STUDIO_HEIGHT);
-  tell(s,'opening');
+  lighting.listen(true);tell(s,'opening');
   try{
    // Keep requestSession directly on the user gesture after the card scanner exits.
    const session=s.session=await navigator.xr.requestSession('immersive-ar',{
@@ -220,7 +233,7 @@ export function floorRoom({renderer,scene,root,turntable,player,update,reset,onR
    s.space=surroundings(scene,session,renderer.capabilities?.isWebGL2);
    // Prefer an independently reported floor height when the runtime has one.
    session.requestReferenceSpace('local-floor').then(space=>{if(current===s)s.floor=space}).catch(()=>{});
-   s.rebase=()=>{if(current===s&&!s.anchor)relocate()};
+   s.rebase=()=>{if(current===s)relocate()};
    s.base.addEventListener('reset',s.rebase);
    const viewer=await session.requestReferenceSpace('viewer');
    const source=await session.requestHitTestSource({space:viewer,entityTypes:['plane']});
@@ -228,7 +241,7 @@ export function floorRoom({renderer,scene,root,turntable,player,update,reset,onR
    if(current!==s){source.cancel();return}
    s.source=source;s.start=performance.now();
    xr.setAnimationLoop((t,frame)=>draw(s,t,frame));
-   tell(s,'search')
+   tell(s,'levelView')
   }catch(e){
    if(current!==s)return;
    s.reason=['SecurityError','NotAllowedError'].includes(e.name)?'xrDenied':e.name==='NotSupportedError'?'noXR':'xrFailed';
@@ -243,7 +256,7 @@ export function floorRoom({renderer,scene,root,turntable,player,update,reset,onR
  }
  function tap(x,y,w,h){
   const s=current;
-  if(!s?.placed){confirm();return}
+  if(!s?.placed){if(s?.axis!=null)confirm();return}
   if(!root.visible||!w||!h)return;
   // DOM overlay coordinates and the single Android XR view share a viewport.
   const view=xr.getCamera().cameras[0]||camera;
@@ -265,5 +278,5 @@ export function floorRoom({renderer,scene,root,turntable,player,update,reset,onR
   return true
  }
  function resetDirection(){if(current)current.direction=null}
- return {start,end,confirm,relocate,tap,aimAtRoom,resetDirection,get sensing(){return current?.space?.mode||"floor"},get active(){return !!current},get placed(){return !!current?.placed}}
+ return {start,end,confirm,get oriented(){return lighting.oriented},relocate,tap,aimAtRoom,resetDirection,get sensing(){return current?.space?.mode||"floor"},get active(){return !!current},get placed(){return !!current?.placed}}
 }
