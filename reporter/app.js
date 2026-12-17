@@ -2,7 +2,7 @@ import {newsWire} from './coverage.js?v=9';
 import {dossiers} from './dispatches.js?v=5';
 import {speechTrack} from './voice.js?v=11';
 import {profile,custom,triggers as views,interview} from './profiles.js?v=15';
-import {buildScene} from './stage.js?v=16';
+import {buildScene} from './stage.js?v=17';
 import {newsroom} from './desk.js?v=9';
 import {roll2027} from './election.js?v=5';
 const $=s=>document.getElementById(s);
@@ -18,7 +18,7 @@ function thumbnails(){
  return '<div class="thumbnails">'+views.map((v,i)=>'<button data-go="reference'+i+'" aria-label="'+text('Ingrandisci','Enlarge')+' · '+viewName(v)+'"><img alt="" src="'+v.file+'"><span>'+viewName(v)+'</span></button>').join('')+'</div>'
 }
 const text=(it,en)=>lang==='en'?en:it;
-const copy={enlarge:['Apri immagine','Open image'],models:['Modello','Model'],move:['Sposta','Move'],
+const copy={maskFailed:['Filtro non disponibile. Scansione fermata. Puoi usare la foto della cartolina.','Filter unavailable. Scan stopped. Choose a postcard image instead.'],enlarge:['Apri immagine','Open image'],models:['Modello','Model'],move:['Sposta','Move'],
  frameScene:['Centra il portale o l’area sullo sfondo. In prova scegli un punto fisso.','Centre the doorway or site in the background. For testing, choose any fixed landmark.'],
  levelView:['Alza il telefono verso lo sfondo.','Raise the phone towards the background.'],
  lowerAim:['Ora abbassa il telefono verso il suolo senza girarti.','Now tilt down towards the ground without turning.'],
@@ -229,20 +229,22 @@ function render(speak=true){
   }
   before=thumbnails();
   txt=text('Scansiona o seleziona una foto della cartolina, della veduta urbana o del grifone per incontrare il reporter in 3D.','Scan or select a picture of the postcard, streetscape or griffin to meet the reporter in 3D.');
-  items=(navigator.mediaDevices?.getUserMedia?startAR:'')+choose+'<a class="action" href="../?lang='+lang+'">'+text('Mappa','Map')+'</a>';
-  after='<p class="note">'+text('Su un solo dispositivo puoi usare uno screenshot dell’immagine. La foto resta sul dispositivo.','On one device, use a screenshot of the image. Your photo stays on this device.')+'</p>'
+  items=(navigator.mediaDevices?.getUserMedia?startAR+action('mask',text('Scansione schermata + 3D','Masked scan + 3D'),'scan'):'')+choose+'<a class="action" href="../?lang='+lang+'">'+text('Mappa','Map')+'</a>';
+  after='<p class="note">'+text('Scansione schermata · mosaico locale e copertura di persone e veicoli rilevati. Possibili omissioni. Prosegue solo in 3D.','Masked scan · local mosaic with detected people and vehicles covered. May miss objects. Continues in 3D only.')+'</p>';
+  after+='<p class="note">'+text('Su un solo dispositivo puoi usare uno screenshot dell’immagine. La foto resta sul dispositivo.','On one device, use a screenshot of the image. Your photo stays on this device.')+'</p>'
  }else if(scan){
   title='<h2>'+text('Trova il riferimento','Find the image')+'</h2>';
   txt=text('Tieni ferma la fotocamera sulla cartolina, sulla veduta urbana o sul grifone. Basta una delle tre immagini.','Hold your camera steady on the postcard, the streetscape or the griffin. Any one of them will work.');
   before='<p class="note">'+text('Le immagini della fotocamera restano sul dispositivo.','Camera frames stay on your device.')+'</p>';
   if(fromPhoto){title='<h2>'+text('Verifica della foto','Checking the photo')+'</h2>';txt=text('Cerco una delle tre immagini.','Looking for one of the three images.')}
+  if(masked)txt=text('Filtro sperimentale · centra la cartolina. Il riconoscimento usa il fotogramma originale in locale.','Experimental filter · centre the postcard. Matching uses the original frame locally.');
   if(custom&&!fromPhoto)txt=text('Inquadra il riferimento scelto.','Frame your chosen reference.');
   items=action('home',text('Annulla scansione','Cancel scan'),'x');
  }else if(screen==='prepare'){
   title='<div class="over">'+text('Immagine riconosciuta','Image recognised')+' · '+viewName(app.matched)+'</div><h2>'+text('Scegli dove farlo apparire','Choose where to place him')+'</h2>';
   txt=text('Centra il portale o l’area della tappa. Conferma lo sfondo e abbassa il telefono verso il selciato a 2–3 metri, senza girarti. Quando il cerchio è verde, posiziona il personaggio.','Centre the doorway or site. Confirm your background, then tilt down towards the ground 2–3 metres ahead without turning. Place the character when the ring turns green.');
   items=enter+flat;
-  if(!floorAvailable){
+  if(!floorAvailable||masked){
    title='<h2>'+text('Immagine riconosciuta','Image recognised')+'</h2>';
    txt=text('Incontra Ajibola sul selciato di Perugia. Puoi ruotarlo e interagire con il frammento.','Meet Ajibola on the paving stones in Perugia. Rotate him and explore the fragment.');
    if(custom)txt=text("Apri l’incontro in 3D.","Open the encounter in 3D.");
@@ -251,7 +253,7 @@ function render(speak=true){
  }else if(screen==='error'){
   const xr=!!app.matched&&['noXR','xrDenied','xrFailed'].includes(state);
   title='<h2>'+text(xr?'AR in scala reale':'Scansione interrotta',xr?'Life-size AR':'Scan interrupted')+'</h2>';
-  txt=tr(state);items=xr?(state==='noXR'?flat:enter+flat):startAR+choose
+  txt=tr(state);items=xr?(state==='noXR'?flat:enter+flat):masked?action('mask',text('Riprova con filtro','Retry masked scan'))+choose:startAR+choose
  }else{
   const v=desk.view(screen);({txt,title,items,before,after,over,speak:speech}=v)
  }
@@ -266,7 +268,7 @@ function render(speak=true){
   $('roomDialogue').innerHTML=markup;$('roomDialogue').scrollTop=0;roomLabels()
  }else if(interactive){
   if(app.canPreview)markup+='<button class="minor" data-go="glass">'+text('Simula attraversamento · 5 s','Simulate crossing · 5 s')+'</button>';
-  if(floorAvailable)markup+='<button class="minor" style="display:block" data-go="floor">'+text('Posiziona sul pavimento','Place on the floor')+'</button>'
+  if(floorAvailable&&!masked)markup+='<button class="minor" style="display:block" data-go="floor">'+text('Posiziona sul pavimento','Place on the floor')+'</button>'
  }
  $('dialogue').innerHTML='<div>'+markup+'</div>';$('desk').scrollTop=0;
  const flags=app.flags;
@@ -293,7 +295,7 @@ function updateOverlay(){
 let resumable='meet';
 function status(key){
  state=key;
- if(['denied','unsupported','timeout','paused','unmatched'].includes(key)){
+ if(['maskFailed','denied','unsupported','timeout','paused','unmatched'].includes(key)){
   big(false);screen='error';render(false);return
  }
  if(key==='access'){screen='scan';render(false)}
@@ -323,12 +325,12 @@ function go(id){
  if(/^reference\d+$/.test(id)&&views[Number(id.slice(9))]){selected=Number(id.slice(9));popupView('marker');return}
  if(id==='photo'){
   const picker=document.createElement('input');picker.type='file';picker.accept='image/*';
-  picker.onchange=()=>{if(picker.files[0]){fromPhoto=true;resumable='meet';app.photo(picker.files[0])}};
+  picker.onchange=()=>{if(picker.files[0]){masked=false;fromPhoto=true;resumable='meet';app.photo(picker.files[0])}};
   picker.click();return
  }
- if(id==='ar'){fromPhoto=false;if(!app.live&&!app.room.active){resumable='meet';app.start()}return}
+ if(id==='ar'||id==='mask'){masked=id==='mask';fromPhoto=false;if(!app.live&&!app.room.active){resumable='meet';app.start(masked)}return}
  if(!app.matched||app.live)return;
- if(id==='floor'){openRoom();return}
+ if(id==='floor'){if(!masked)openRoom();return}
  if(id==='continue'&&['prepare','error'].includes(screen)){app.stop();state='';id=resumable}
  else if(!playing())return;
  if(id==='map'){window.open('https://serste2.github.io/gametrackmap/#tappa-bots-ridge','_blank','noopener');return}
@@ -377,7 +379,7 @@ function popupView(kind){
  }
  if(!pop.open)pop.showModal()
 }
-let floorAvailable=false,fromPhoto=false;
+let masked=false,floorAvailable=false,fromPhoto=false;
 if(custom)document.title=profile.title;
 app=buildScene(touchActor,status,roomStatus);
 (async()=>{

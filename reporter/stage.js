@@ -1,3 +1,4 @@
+import {protect} from './privacy.js?v=17';
 import {daylight} from './light.js?v=16';
 import {contact} from './contact.js?v=15';
 import {depthLayer} from './surroundings.js?v=15';
@@ -144,7 +145,7 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
       },350)
     }
    }
-   video.pause();video.srcObject=null;reset()
+   video.pause();video.srcObject=null;a?.unmask?.();reset()
  }
  function fail(a,code){if(a!==sess)return;stop();onStatus(code)}
  function note(a,code){if(a!==sess)return;onStatus(code)}
@@ -175,7 +176,7 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
    ctrl.worker.onerror=()=>fail(a,'unsupported');
    note(a,'seek');ctrl.processVideo(input)
  }
- async function start(){
+ async function start(masked=false){
    if(room.active)return;
    lock();
    if(!renderer||!isSecureContext||!navigator.mediaDevices?.getUserMedia){onStatus('unsupported');return}
@@ -183,6 +184,7 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
    a.timer=setTimeout(()=>fail(a,'timeout'),48000);
    let error='denied';
    try{
+    if(masked)a.unmask=protect(video,()=>fail(a,"maskFailed"));
     note(a,'access');
     const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:800},height:{ideal:600}},audio:false});
     if(sess!==a){stream.getTracks().forEach(tr=>tr.stop());return}
