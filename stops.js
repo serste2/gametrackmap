@@ -64,7 +64,7 @@ export const stops = [
     ],
   },
   {
-    id:'bots-ridge', number:'05', name:'The Bots Ridge', place:'Piazza Giacomo Matteotti', lat:43.11108, lon:12.38956,
+    id:'bots-ridge', number:'05', name:'The Bots Ridge', place:'Corso Matteotti', lat:43.11108, lon:12.38956,
     team:'CCIJ', pilot:true,
     description:[
       'Recupera un Data Fragment e valuta una traccia prima di usarla in un’inchiesta. Questa è la tappa con il pilota AR già integrato.',
@@ -78,3 +78,4 @@ export const stops = [
     ],
   },
 ];
+

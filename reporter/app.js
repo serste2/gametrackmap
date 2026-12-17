@@ -1,0 +1,456 @@
+import {newsWire} from './coverage.js?v=9';
+import {dossiers} from './dispatches.js?v=5';
+import {speechTrack} from './voice.js?v=11';
+import {views} from './references.js?v=6';
+import {buildScene} from './stage.js?v=11';
+import {newsroom} from './desk.js?v=9';
+import {roll2027} from './election.js?v=5';
+const $=s=>document.getElementById(s);
+const svg=k=>'<svg aria-hidden="true"><use href="#'+k+'"/></svg>';
+let lang=new URL(location.href).searchParams.get('lang')==='en'?'en':'it',screen='home',state='',sound=!!window.speechSynthesis,spoken='',voiceId=0,toastId;
+let app,roomState='',range=0,showSheet=false;
+
+let firstOffer=true,lastPhase='',aligning=false;
+let selected=0;
+const playing=()=>!!app?.matched&&!['home','scan','prepare','error'].includes(screen);
+const viewName=v=>v[lang];
+function thumbnails(){
+ return '<div class="thumbnails">'+views.map((v,i)=>'<button data-go="reference'+i+'" aria-label="'+text('Ingrandisci','Enlarge')+' · '+viewName(v)+'"><img alt="" src="'+v.file+'"><span>'+viewName(v)+'</span></button>').join('')+'</div>'
+}
+const text=(it,en)=>lang==='en'?en:it;
+const copy={enlarge:['Apri immagine','Open image'],models:['Modello','Model'],move:['Sposta','Move'],
+ opening:['Avvio AR…','Starting AR…'],search:['Inquadra il pavimento','Aim at the floor'],
+ helpFloor:['Cerca una zona illuminata con dettagli visibili. Muovi lentamente il telefono da un lato all’altro.','Look for a well-lit, textured area. Move your phone slowly from side to side.'],
+ wall:['Troppo vicino a una parete. Sposta il cerchio verso uno spazio libero.','Too close to a wall. Move the ring into a clear space.'],
+ occupied:['Qualcosa occupa questo punto. Attendi o scegli un altro spazio.','Something occupies this spot. Wait or choose another space.'],
+ depth:['Profondità attiva. Il cerchio è sul pavimento?','Depth active. Is the ring on the floor?'],
+ mesh:['Geometria dell’ambiente rilevata. Il cerchio è sul pavimento?','Room surfaces detected. Is the ring on the floor?'],
+ planes:['Pareti rilevate. Il cerchio è sul pavimento?','Walls detected. Is the ring on the floor?'],
+ level:['Cerca una superficie orizzontale','Look for a level surface'],
+ lower:['Tieni il telefono al petto e punta verso il pavimento, lontano dai mobili.','Hold your phone at chest height and aim at the floor away from furniture.'],
+ near:['Punta un po’ più lontano','Aim a little farther away'],far:['Scegli un punto più vicino','Pick a closer spot'],
+ steady:['Tieni fermo il telefono','Hold the phone steady'],ready:['Il cerchio è sul pavimento?','Is the ring on the floor?'],
+ relocalize:['Riinquadra la stessa zona per ritrovare la posizione.','Aim at the same spot to recover tracking.'],
+ noXR:['Per la scala reale apri questa pagina direttamente in Chrome su un Android compatibile con ARCore e con Google Play Services per AR attivo.','For life-size AR, open this page directly in Chrome on an ARCore-compatible Android with Google Play Services for AR enabled.'],
+ xrDenied:['Chrome non ha concesso l’accesso alla realtà aumentata. Controlla i permessi del sito e riapri la demo in Chrome.','AR access was denied. Check the site permissions and reopen the demo in Chrome.'],
+ xrFailed:['Avvio AR interrotto. Chiudi le altre app che usano la fotocamera e riprova.','AR could not start. Close other camera apps and try again.'],
+ team:['Squadra','Team'],show:['Immagini di prova','Test images'],exit:['Esci','Exit'],rotate:['Ruota il reporter','Rotate reporter'],
+ access:['Consenti la fotocamera','Allow camera access'],loading:['Preparo il lettore…','Preparing the scanner…'],seek:['Inquadra una delle tre immagini','Frame one of the three images'],help:['Avvicinati lentamente. Evita i riflessi.','Move closer slowly. Avoid glare.'],
+ denied:['La fotocamera non è disponibile. Controlla i permessi del sito e riprova.','The camera is unavailable. Check your site permissions and try again.'],
+ unsupported:['Per riconoscere le immagini occorrono fotocamera e WebGL. Apri questa pagina nel browser del telefono e riprova.','Recognition needs camera access and WebGL. Open this page in your phone’s browser and try again.'],
+ timeout:['La fotocamera non ha risposto in tempo. Riprova.','The camera took too long to start. Try again.'],
+ unmatched:['Nessuna delle tre immagini è stata riconosciuta. Controlla il riferimento e riprova con una buona illuminazione.','No match for the three references. Check the image and try again in better light.'],
+ paused:['Fotocamera in pausa. Riavvia la scansione per ritrovare il riferimento.','The camera is paused. Restart the scan to find the image.']
+};
+const tr=k=>text(...copy[k]);
+const name={reporter:'Field Reporter',editor:'Editor',scientist:'Data Scientist'};
+function avatar(key){return '<span class="portrait"><img src="'+key+'.jpg" alt="'+name[key]+'"></span>'}
+function notify(line){$('toast').hidden=false;$('toast').textContent=line;clearTimeout(toastId);toastId=setTimeout(()=>$('toast').hidden=true,3400)}
+function voiceStop(){voiceId++;if('speechSynthesis' in window)speechSynthesis.cancel();if(app){app.flags.talk=0;app.flags.speech=null}}
+function say(){
+ voiceStop();let token=voiceId;
+ if(!spoken||!playing())return;app.flags.look=performance.now()+700;
+ if(!sound)return;
+ try{
+  const line=spoken.replace(fmt(roll2027),text('cento milioni seicentosettantanovemila trecentoventiquattro','one hundred million, six hundred and seventy-nine thousand, three hundred and twenty-four'));
+  const utter=new SpeechSynthesisUtterance(line);
+  utter.lang=text('it-IT','en-GB');
+  const pool=speechSynthesis.getVoices().filter(v=>v.lang.startsWith(lang));
+  const voice=pool.find(v=>v.localService&&/luca|cosimo|diego|daniel|alex|david|mark|thomas|fred|eddy|reed|ryan/i.test(v.name))||pool.find(v=>v.localService);
+  if(voice){utter.voice=voice;utter.lang=voice.lang}
+  utter.rate=.99;utter.pitch=.94;
+  const timeline=speechTrack(line,lang);
+  const started=()=>{
+   if(token!==voiceId)return;
+   const now=performance.now();
+   timeline.start(now);app.flags.speech=timeline;app.flags.talk=now+Math.max(22000,timeline.length*2)
+  };
+  const stopped=()=>{if(token===voiceId){app.flags.talk=0;app.flags.speech=null}};
+  utter.onstart=started;
+  utter.onboundary=e=>{
+   if(token!==voiceId||e.name==='sentence')return;
+   if(!app.flags.speech)started();
+   timeline.boundary(e.charIndex,performance.now())
+  };
+  let pausedAt=0;
+  utter.onpause=()=>{pausedAt=performance.now();stopped()};
+  utter.onresume=()=>{
+   if(token!==voiceId)return;
+   const now=performance.now();timeline.delay(now-pausedAt);
+   app.flags.speech=timeline;app.flags.talk=now+Math.max(22000,timeline.length*2)
+  };
+  utter.onend=stopped;
+  utter.onerror=()=>{if(token===voiceId){stopped();sound=false;tools();notify(text('Voce non disponibile. Leggi il dialogo a schermo.','Voice unavailable. Follow the on-screen dialogue.'))}};
+  speechSynthesis.speak(utter)
+ }catch{sound=false;tools();notify(text('La sintesi vocale non è disponibile.','Speech synthesis is unavailable.'))}
+}
+function action(id,label,icon='',kind=''){return '<button class="action '+kind+'" data-go="'+id+'">'+(icon?svg(icon):'')+label+'</button>'}
+function tools(){
+ for(let n of document.querySelectorAll('[data-i]'))n.textContent=tr(n.dataset.i);
+ if(roomState)roomLabels();
+ $('it').setAttribute('aria-pressed',lang==='it');$('en').setAttribute('aria-pressed',lang==='en');
+ const label=(el,v)=>{el.title=v;el.setAttribute('aria-label',v)};
+ label($('home'),text('Perugia Game Track · Inizio','Perugia Game Track · Home'));label($('roster'),tr('team'));
+ $('sound').innerHTML=svg(sound?'speaker':'muted');$('sound').setAttribute('aria-pressed',sound);
+ label($('sound'),sound?text('Disattiva voce','Mute voice'):text('Attiva la voce del dispositivo','Enable device voice'));
+ label($('canvas'),text('Tocca il reporter per parlargli. Trascina per ruotarlo.','Tap the reporter to talk. Drag to rotate.'));
+ label($('fit'),document.body.classList.contains('big')?tr('exit'):text('Espandi scena','Expand scene'));
+}
+const fmt=n=>n.toLocaleString(lang==='it'?'it-IT':'en-GB',{maximumFractionDigits:2});
+const wire=newsWire(text,()=>dossiers(text),refreshWire);
+function signal(){
+ const active=playing()?wire.scene(screen,app.flags.code):null;
+ app.flags.effect=active?.kind||'';
+ for(const id of ['wireBadge','xrBadge']){
+  const el=$(id);
+  el.hidden=!active||(id==='xrBadge'?(!app.room.active||!app.room.placed||roomState!=='placed'||showSheet):app.room.active);
+  if(!active)continue;
+  el.setAttribute('data-effect',active.kind);el.textContent=active.label;
+  el.setAttribute('aria-label',active.label+' · '+(active.code?text('Apri le notizie','Open news'):text('Termina la prova','Stop preview')));
+  el.onclick=()=>active.code?go('country-'+active.code):wire.command(active.kind)
+ }
+}
+function refreshWire(){
+ if(!playing())return;
+ signal();
+ if(!['meet','data'].includes(screen))return;
+ // Replace only news sections. Preserve focus, progress, open disclosures,
+ // scroll positions, the voice clock and the actor's current gesture.
+ const panel=app.room.active?$('roomDialogue'):$('dialogue');
+ if(!panel.querySelector)return;
+ const fresh=document.createElement('div');
+ fresh.innerHTML=desk.view(screen).before;
+ const focus=document.activeElement,restoreFocus=focus?.closest?.('[data-wire]');
+ const key=focus?.getAttribute?.('data-go')||focus?.getAttribute?.('data-wirecmd');
+ const folds=[...panel.querySelectorAll('details[data-fold][open]')].map(d=>d.dataset.fold);
+ const parent=app.room.active?panel:$('desk');
+ const y=parent.scrollTop;
+ for(const next of fresh.querySelectorAll('[data-wire]')){
+  const prev=panel.querySelector('[data-wire="'+next.dataset.wire+'"]');
+  if(!prev||prev.innerHTML===next.innerHTML)continue;
+  for(const fold of next.querySelectorAll('details[data-fold]'))fold.open=folds.includes(fold.dataset.fold);
+  prev.replaceWith(next)
+ }
+ for(const b of panel.querySelectorAll('.demoControls button')){
+  const mode=wire.scene(screen,app.flags.code);
+  b.setAttribute('aria-pressed',String(!!mode&&!mode.code&&mode.kind===b.dataset.wirecmd))
+ }
+ if(restoreFocus&&!focus.isConnected){
+  const dst=key?[...panel.querySelectorAll('[data-go],[data-wirecmd]')].find(el=>(el.dataset.go||el.dataset.wirecmd)===key):focus.href?[...panel.querySelectorAll('a')].find(a=>a.href===focus.href):panel.querySelector('[data-fold="'+focus.parentNode?.dataset?.fold+'"] summary');
+  dst?.focus({preventScroll:true})
+ }
+ parent.scrollTop=y;
+}
+let desk=newsroom(text,fmt,svg,action,wire);
+function sheet(open){
+ showSheet=open;signal();
+ $('roomDialogue').hidden=!open;
+ $('roomHint').hidden=!app.room?.placed||open||roomState!=='placed';
+ $('roomHint').textContent=screen==='end'?text('Corso Matteotti · Direzione simulata','Corso Matteotti · Simulated direction'):screen==='meet'?text('Scegli un’elezione','Choose an election'):text('Mostra il dialogo','Show dialogue');
+ if(aligning)$('roomHint').textContent=text('Punta il telefono verso la sala e tocca qui per fissare la direzione.','Aim the phone towards the room and tap here to set the direction.');
+ $('xrOpen').innerHTML=svg(open?'x':'talk')+text(open?'Riduci':'Dialogo',open?'Minimize':'Dialogue')
+}
+function roomLabels(){
+ const code=roomState;
+ $('xrLanguage').textContent=lang==='it'?'EN':'IT';
+ $('xrLanguage').setAttribute('aria-label',text('English','Italiano'));
+ $('xrAudio').innerHTML=svg(sound?'speaker':'muted');
+ $('xrAudio').setAttribute('aria-label',text('Voce del reporter','Reporter voice'));
+ $('xrAudio').setAttribute('aria-pressed',sound);
+ $('xrClose').setAttribute('aria-label',text('Esci dalla realtà aumentata','Exit AR'));
+ if(!code)return;
+ const placed=app.room.placed;
+ const ready=code==='ready';
+ $('floorAim').hidden=placed||ready||code==='steady'||code==='opening';
+ $('roomControls').hidden=!placed;
+ $('floorInstructions').hidden=placed&&code==='placed';
+ $('place').hidden=!ready;
+ $('place').textContent=text('Posiziona qui','Place here');
+ $('floorTitle').textContent=ready?text('Punto a ','Spot at ')+fmt(range)+' m':text('Corso Matteotti · Prova AR','Corso Matteotti · AR test');
+ $('floorMsg').textContent=code==='placed'?'':tr(ready&&app.room.sensing!=='floor'?app.room.sensing:code);
+ sheet(placed&&showSheet)
+}
+function roomStatus(code,distance=0){
+ const previous=roomState;
+ range=distance;
+ if(['noXR','xrDenied','xrFailed','ended'].includes(code)){
+  aligning=false;roomState='';$('roomUI').hidden=true;sheet(false);voiceStop();
+  if(code==='ended'){state='';if(!app.matched)screen='home';else if(!playing())screen='prepare'}
+  else {state=code;screen='error'}
+  render(false);return
+ }
+ roomState=code;$('roomUI').hidden=false;signal();
+ if(code==='opening'){sheet(false);voiceStop()}
+ if(code==='placed'&&previous!=='relocalize'){
+   if(['prepare','home','error','scan'].includes(screen))screen=resumable;
+   if(screen==='meet'){firstOffer=true;lastPhase=''}
+   if(screen==='end')lastPhase='';
+   state='';render();sheet(false)
+ }else if(code==='placed'&&!lastPhase){screen=resumable;render()}
+ if(!app.room.placed&&previous==='placed'){sheet(false);voiceStop()}
+ roomLabels()
+}
+function openRoom(){
+ if(!app.matched||app.room.active||app.live)return;
+ if(!['home','prepare','error','scan'].includes(screen))resumable=screen;
+ app.stop();app.room.start()
+}
+function render(speak=true){
+ if(!app.matched&&!['home','scan','error'].includes(screen))screen='home';
+ const ar=app.live,home=screen==='home',scan=screen==='scan',interactive=playing();
+ app.display(interactive);
+ document.body.classList.toggle('locked',!interactive);
+ document.body.classList.toggle('waiting',!app.matched);
+ $('roster').hidden=$('sound').hidden=$('models').hidden=$('fit').hidden=!interactive;
+ $('enlarge').hidden=!home;
+ $('stage').style.backgroundImage='url("'+(app.matched&&!interactive?app.matched.file:'card.webp')+'")';
+ document.documentElement.lang=lang;
+ document.body.classList.toggle('ar',ar);document.body.classList.toggle('play',!home);
+ $('return').hidden=home;$('marker').hidden=ar||home;
+ $('mode').textContent=ar?'AR':'Corso Matteotti';
+ tools();let txt='',title='',items='',markup='',before='',after='',person='reporter',over='',speech='';
+ const startAR=action('ar',text('Avvia la scansione','Start scanning'),'scan','primary');
+ const enter=action('floor',text('Cerca il pavimento','Find the floor'),'pin','primary');
+ const flat=action('continue',text('Continua in 3D','Continue in 3D'),'cube');
+ if(home){
+  title='<h1>Field <span>Reporter</span></h1>';
+  txt=text('Inquadra la cartolina, la veduta urbana o il grifone. Quando l’app riconosce una delle tre immagini, puoi far comparire il reporter sul pavimento.','Scan the postcard, the streetscape or the griffin. Once the app recognises one of the three images, you can place the reporter on the floor.');
+  before=thumbnails();
+  items=startAR+'<a class="action" href="../?lang='+lang+'">'+text('Mappa','Map')+'</a>';
+  after='<p class="note">'+text('Per la prova, apri un’immagine su un secondo schermo o stampala.','For testing, open an image on another screen or print it.')+'</p>'
+ }else if(scan){
+  title='<h2>'+text('Trova il riferimento','Find the image')+'</h2>';
+  txt=text('Tieni ferma la fotocamera sulla cartolina, sulla veduta urbana o sul grifone. Basta una delle tre immagini.','Hold your camera steady on the postcard, the streetscape or the griffin. Any one of them will work.');
+  before='<p class="note">'+text('Le immagini della fotocamera restano sul dispositivo.','Camera frames stay on your device.')+'</p>';
+  items=action('home',text('Annulla scansione','Cancel scan'),'x');
+ }else if(screen==='prepare'){
+  title='<div class="over">'+text('Immagine riconosciuta','Image recognised')+' · '+viewName(app.matched)+'</div><h2>'+text('Scegli dove farlo apparire','Choose where to place him')+'</h2>';
+  txt=text('Puoi distogliere la fotocamera dall’immagine. Inquadra un punto libero sul pavimento a 2–3 metri. Quando il cerchio diventa verde, tocca «Posiziona qui». Il reporter è alto 1,80 m.','You can move away from the image. Aim at a clear spot on the floor 2–3 metres away. When the ring turns green, tap “Place here”. The reporter is 1.80 m tall.');
+  items=enter+flat;
+ }else if(screen==='error'){
+  const xr=!!app.matched&&['noXR','xrDenied','xrFailed'].includes(state);
+  title='<h2>'+text(xr?'AR in scala reale':'Scansione interrotta',xr?'Life-size AR':'Scan interrupted')+'</h2>';
+  txt=tr(state);items=xr?enter+flat:startAR
+ }else{
+  const v=desk.view(screen);({txt,title,items,before,after,over,speak:speech}=v)
+ }
+ if(!home&&!scan&&!title)title='<div class="portraitRow">'+avatar(person)+'<div><div class="over">'+over+'</div><h2>Field Reporter</h2></div></div>';
+ spoken=speech||txt;
+ markup=title+'<p>'+txt+'</p>'+before+'<div class="actions">'+items+'</div>'+after;
+
+
+ if(app.room?.active){
+  if(screen==='end'){try{localStorage.setItem('ijf-2027-pilot-fragment','1')}catch{}}
+  if(screen==='end')markup+=action('align',text('Imposta la direzione della sala','Set the room direction'),'pin');
+  $('roomDialogue').innerHTML=markup;$('roomDialogue').scrollTop=0;roomLabels()
+ }else if(interactive){
+  markup+='<button class="minor" style="display:block" data-go="floor">'+text('Posiziona sul pavimento','Place on the floor')+'</button>'
+ }
+ $('dialogue').innerHTML='<div>'+markup+'</div>';$('desk').scrollTop=0;
+ const flags=app.flags;
+ if(lastPhase!==screen){
+   flags.fromOpen=flags.open;flags.since=performance.now();lastPhase=screen;
+   flags.retrieve=screen==='meet'&&firstOffer;
+   if(screen==='meet')firstOffer=false
+ }
+ flags.phase=screen;
+ Object.assign(flags,desk.flags(screen));
+ wire.watch(interactive,screen);signal();
+ $('canvas').setAttribute('aria-label',text('Tocca il frammento o usa i controlli del dialogo. Trascina per ruotare.','Tap the fragment or use the dialogue controls. Drag to rotate.'));
+ $('tag').lastChild.textContent=flags.code?'CCIJ / '+flags.code.toUpperCase():'05 / CCIJ';
+
+ if(speak&&interactive)say();
+ updateOverlay()
+}
+function updateOverlay(){
+ let msg=app.live&&state&&(state!=='found'||!app.visible);
+ $('target').hidden=!app.live||app.visible;
+ $('feedback').textContent=msg?tr(state):'';$('feedback').hidden=!msg;
+ $('turn').hidden=!!msg||!playing();
+}
+let resumable='meet';
+function status(key){
+ state=key;
+ if(['denied','unsupported','timeout','paused','unmatched'].includes(key)){
+  big(false);screen='error';render(false);return
+ }
+ if(key==='access'){screen='scan';render(false)}
+ if(key==='found'&&screen==='scan'&&app.matched){
+  selected=views.indexOf(app.matched);
+  big(false);screen='prepare';render(false);
+  if(!activeModel&&!waiting)loadDefault();
+  if(typeof window.scrollY==='number')scrollTo(0,0)
+ }
+ updateOverlay()
+}
+function big(val){document.body.classList.toggle('big',val&&playing());tools()}
+function sheetIfAR(){if(app.room?.active)sheet(false)}
+function go(id){
+ const preserve=/^(sample|bar|entry|answer)/.test(id),prevScreen=screen;
+ const panel=app.room?.active?$('roomDialogue'):$('desk');
+ const y=panel.scrollTop;
+ big(false);voiceStop();
+ if(id==='home'){
+  app.lock();$('assetProgress').hidden=true;state='';firstOffer=true;resumable='meet';screen='home';selected=0;lastPhase='';
+  desk=newsroom(text,fmt,svg,action,wire);
+  if($('pop').open)$('pop').close();
+  $('inside').innerHTML='';$('roomDialogue').innerHTML='';
+  render(false);scrollTo(0,0);return
+ }
+ if(/^reference[012]$/.test(id)){selected=Number(id.at(-1));popupView('marker');return}
+ if(id==='ar'){if(!app.live&&!app.room.active){resumable='meet';app.start()}return}
+ if(!app.matched||app.live)return;
+ if(id==='floor'){openRoom();return}
+ if(id==='continue'&&['prepare','error'].includes(screen)){app.stop();state='';id=resumable}
+ else if(!playing())return;
+ if(id==='map'){window.open('https://serste2.github.io/gametrackmap/#tappa-bots-ridge','_blank','noopener');return}
+ if(id==='align'&&app.room?.active){aligning=true;sheet(false);return}
+ if(id==='point'&&screen==='end'){app.flags.since=performance.now()-2700;sheetIfAR();return}
+ if(screen==='end'&&app.room?.active&&id!=='notebook'){aligning=false;app.room.resetDirection()}
+ if(id==='replay'||(id==='meet'&&screen==='end'))firstOffer=true;
+ if(screen==='lead'&&/^(topic|answer|sample)/.test(id)){app.flags.since=performance.now();app.flags.fromOpen=true}
+ id=desk.navigate(id,screen);
+ screen=id;app.front();render();
+ if(app.room?.active)sheet(true);
+ if(preserve&&screen===prevScreen){
+  panel.scrollTop=y;
+  const repeat=panel.querySelector?.('[data-go="'+id+'"]');
+  if(repeat&&document.activeElement===document.body)repeat.focus({preventScroll:true});
+  if(id.startsWith('answer'))panel.querySelector?.('.hint')?.scrollIntoView({block:'nearest'});
+  return
+ }
+ if(typeof window.scrollY==='number'&&window.scrollY>0)scrollTo(0,0)
+}
+function touchActor(k){
+ if(!playing())return;
+ if(aligning)return;
+ if(app.room?.active)sheet(true);
+ if(screen==='end'){say();return}
+ if(k==='fragment'){if(screen==='meet'){if(app.room?.active)sheet(true);say();app.front()}else go('data');return}
+ if(k.startsWith('topic')||k.startsWith('bar')){go(k);return}
+ if(app.room?.active){sheet(true);say();return}
+ if(screen==='meet'&&!document.body.classList.contains('big')){say();app.front();return}
+ go('meet')
+}
+function popupView(kind){
+ if(app.live||app.room.active||(!playing()&&kind!=='marker'))return;
+ voiceStop();
+ const pop=$('pop');pop.classList.remove('model');pop.classList.toggle('post',kind==='marker');
+ if(kind==='marker'){
+  const view=views[selected];
+  $('inside').innerHTML='<div class="paper"><img src="'+view.file+'" alt="'+viewName(view)+'"><div><div class="over">05 / CCIJ · Corso Matteotti</div><h2>'+viewName(view)+'</h2><p>'+text(...view.caption)+'</p><div class="switchView">'+views.map((v,i)=>'<button data-ref="'+i+'" aria-pressed="'+(i===selected)+'">'+viewName(v)+'</button>').join('')+'</div><div id="qr"></div><nav><button class="minor" id="print">'+text('Stampa','Print')+'</button><a href="'+view.file+'" download>'+text('Scarica','Download')+'</a></nav><p class="note">'+text('Apri l’app con il QR sul telefono, avvia la scansione e inquadra l’immagine. La veduta e il dettaglio sono riferimenti di prova.','Open the app with the QR on your phone, start scanning and frame the image. The streetscape and detail are test references.')+'</p></div></div>';
+  $('inside').querySelectorAll('[data-ref]').forEach(b=>b.onclick=()=>{selected=Number(b.dataset.ref);popupView('marker')});
+  $('print').onclick=()=>print();
+  let qr=qrcode(0,'M');qr.addData(location.origin+location.pathname+'?lang='+lang);qr.make();$('qr').innerHTML=qr.createSvgTag({cellSize:4,margin:16,scalable:true});
+ }else{
+  let crew=(k,s)=>'<div class="portraitRow">'+avatar(k)+'<div><h3>'+name[k]+'</h3><p>'+s+'</p></div></div>';
+  $('inside').innerHTML='<div class="over">CCIJ / THE DATA VAULT CANYON</div><h2>'+text('La squadra','The team')+'</h2>'+crew('reporter',text('Ti accompagna su The Bots Ridge. Porta il kit da campo e ti aiuta a proteggere i frammenti.','He joins you on The Bots Ridge, carries the field kit and helps protect the fragments.'))+crew('editor',text('Dalla redazione ti affida la missione di recuperare i dati dell’inchiesta.','From the newsroom, the Editor sends you to recover the investigation’s data.'))+crew('scientist',text('Dopo il salvataggio, la Data Scientist ti guida nella ricostruzione dei dati.','Once rescued, the Data Scientist helps you restore the data.'))+'<hr><p class="note">'+text('Ritratti UEFN di CCIJ, 4 dicembre 2026. Modello 3D e dialoghi adattati per la demo. Le inchieste toccano Gambia, Finlandia, Francia e Nigeria. Le simulazioni sono contrassegnate. Voce sintetica facoltativa.','CCIJ portraits from UEFN, 4 December 2026. 3D model and dialogue adapted for this demo. Investigate elections in The Gambia, Finland, France and Nigeria. Simulations are labelled. Optional synthetic voice.')+'</p>';
+ }
+ if(!pop.open)pop.showModal()
+}
+app=buildScene(touchActor,status,roomStatus);
+$('home').onclick=$('return').onclick=()=>go('home');
+$('enlarge').onclick=()=>{selected=0;popupView('marker')};$('marker').onclick=()=>popupView('marker');$('roster').onclick=()=>popupView('team');
+$('pop').onclick=e=>{if(e.target===$('pop'))$('pop').close()};
+$('fit').onclick=()=>big(!document.body.classList.contains('big'));
+$('turn').onclick=()=>{if(playing())app.turn()};
+$('sound').onclick=()=>{sound=!sound;tools();if(sound)say();else voiceStop()};
+for(let l of ['en','it'])$(l).onclick=()=>{lang=l;render()};
+$('roomUI').addEventListener('beforexrselect',e=>e.preventDefault());
+$('roomTouch').onclick=e=>{
+ const b=$('roomTouch').getBoundingClientRect();app.room.tap(e.clientX-b.left,e.clientY-b.top,b.width,b.height)
+};
+$('place').onclick=()=>app.room.confirm();
+$('xrLanguage').onclick=()=>{lang=lang==='it'?'en':'it';if(app.room.placed)render();else tools()};
+$('xrClose').onclick=()=>app.room.end();
+$('move').onclick=()=>{aligning=false;voiceStop();sheet(false);app.room.relocate()};
+$('roomHint').onclick=()=>{
+ if(!aligning){sheet(true);return}
+ if(!app.room.aimAtRoom()){
+  $('roomHint').textContent=text('Tieni il telefono verticale e riprova.','Hold your phone upright and try again.');return
+ }
+ aligning=false;app.flags.since=performance.now()-2700;sheet(false)
+};
+$('xrOpen').onclick=()=>{aligning=false;sheet(!showSheet)};
+$('xrAudio').onclick=()=>{sound=!sound;tools();if(sound&&app.room.placed)say();else voiceStop()};
+$('roomDialogue').onclick=$('dialogue').onclick=e=>{const b=e.target.closest('[data-go],[data-wirecmd]');if(b?.dataset.wirecmd)wire.command(b.dataset.wirecmd);else if(b)go(b.dataset.go)};
+window.addEventListener('keydown',e=>{if(e.key==='Escape')big(false)});
+function pause(){if(app.room?.active)return;voiceStop();if(app.live){if(screen!=='scan')resumable=screen;app.stop();status('paused')}}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else wire.resume()});
+window.addEventListener('pagehide',()=>{if(app.room?.active)app.room.end();else pause()});render(false);
+function openLink(){
+ if(app.room.active||app.live)return;
+ const i=views.findIndex(v=>location.hash==='#'+v.id);
+ if(i>=0){selected=i;popupView('marker');return}
+ if(!playing())return;
+ if(['#3d','#aprile','#april'].includes(location.hash))go('meet');
+ if(/^#(ng|gm|fr|fi)$/.test(location.hash))go('country-'+location.hash.slice(1));
+ if(location.hash==='#model')modelPicker()
+}
+window.addEventListener('hashchange',openLink);
+openLink();
+const defaultFile='./Field-Reporter-Android.glb?v=11';
+let activeModel=null,sequence=0,waiting=false;
+function modelStatus(){
+ if(waiting)return text('Carico il reporter…','Loading reporter…');
+ if(!activeModel)return text('È attiva la versione semplificata.','The simplified version is active.');
+ return (activeModel.bundled?'Blender · 2048 × 2048 · ':'')+fmt(activeModel.triangles)+' '+text('triangoli','triangles')+' / '+activeModel.mb+' MiB'
+}
+function progress(val){
+ waiting=val;
+ $('assetProgress').hidden=!val||!app.matched;
+ $('assetProgress').textContent=val?modelStatus():'';
+ document.body.classList.toggle('loadingMesh',val&&!activeModel);
+ if($('pop').open&&$('pop').classList.contains('model')){
+   $('fileStatus').textContent=modelStatus();
+   $('fallback').hidden=waiting||!!activeModel?.bundled
+ }
+}
+async function loadDefault(){
+ if(!app.matched)return;
+ const token=++sequence,ctrl=new AbortController();
+ const timeout=setTimeout(()=>ctrl.abort(),35000);
+ progress(true);
+ try{
+  const res=await fetch(defaultFile,{signal:ctrl.signal});
+  if(!res.ok)throw Error('fetch');
+  const file=await res.blob();
+  if(token!==sequence)return;
+  const info=await app.loadModel(file,true);
+  if(token===sequence&&info)activeModel=info
+ }catch{
+  if(app.matched&&token===sequence)notify(text('Caricamento non riuscito. Riprova da Modello.','Loading failed. Retry under Model.'))
+ }finally{clearTimeout(timeout);if(token===sequence)progress(false)}
+}
+function modelPicker(){
+ if(!playing())return;
+ voiceStop();
+ const pop=$('pop');pop.classList.remove('post');pop.classList.add('model');
+ const files=['01-Front','02-Right','03-Back','04-Left'];
+ const titles=text(['Fronte','Destra','Retro','Sinistra'],['Front','Right','Back','Left']);
+ const angles=files.map((f,i)=>{
+   const path='views/Field-Reporter-'+f+'.png';
+   return '<a href="'+path+'" download><img src="'+path+'" alt="Field Reporter · '+titles[i]+'">'+titles[i]+'</a>'
+ }).join('');
+ const status=modelStatus();
+ $('inside').innerHTML='<div class="over">The Bots Ridge / CCIJ</div><h2>Field Reporter</h2><p>'+text('Le quattro viste usate in Meshy 7.5 sono scaricabili. Il retro e parte del fianco sinistro sono ricostruiti dai fotogrammi.','Tap to download any of the four views used in Meshy 7.5. The back and part of the left side were inferred from the footage.')+'</p><div class="angles">'+angles+'</div><p id="fileStatus" role="status">'+status+'</p><div class="fileactions"><a class="action primary" href="'+defaultFile+'" download="Field-Reporter-Android.glb">'+text('Scarica GLB mobile','Download mobile GLB')+'</a><label class="action">'+svg('cube')+text('Carica GLB','Load GLB')+'<input type="file" id="fileGlb" accept=".glb,model/gltf-binary"></label>'+'<button id="fallback" class="minor">'+text('Ripristina il reporter','Restore reporter')+'</button></div><p class="note">'+text('Il GLB è in posa A. I gesti sono animati nella demo. Puoi provare un altro GLB con texture incorporate e senza Draco. Rimane sul dispositivo.','The GLB uses an A-pose. Gestures run in the demo. Try another GLB with embedded textures and no Draco compression. It stays on this device.')+'</p>';
+ const report=$('fileStatus');
+ $('fallback').hidden=waiting||!!activeModel?.bundled;
+ $('fileGlb').parentElement.hidden=!app.webgl;
+ $('fallback').onclick=loadDefault;
+ $('fileGlb').onchange=async e=>{
+   const file=e.target.files[0];if(!file)return;
+   const token=++sequence;progress(true);
+   report.textContent=text('Leggo il modello…','Reading model…');
+   try{
+    const info=await app.loadModel(file);
+    if(token===sequence&&info){activeModel=info;progress(false);pop.close();render(false);notify(info.triangles.toLocaleString(lang)+' '+text('triangoli','triangles')+' / '+info.mb+' MiB')}
+   }catch(error){
+     if(token!==sequence)return;progress(false);
+     report.textContent=error.message==='webgl'?text('WebGL non disponibile su questo dispositivo.','WebGL unavailable on this device.'):text('Non riesco ad aprire il file. Usa un GLB standard fino a 48 MB, con texture incorporate.','Can’t open the file. Use a standard GLB up to 48 MB with embedded textures.');
+     e.target.value=''
+   }
+ };
+ if(!pop.open)pop.showModal()
+}
+$('models').onclick=modelPicker;

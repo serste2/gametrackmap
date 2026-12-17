@@ -2,7 +2,7 @@ import {stops} from './stops.js';
 
 const ui = {
   skip:['Vai al contenuto','Skip to content'], edition:['ANTEPRIMA · IJF 2027','PREVIEW · IJF 2027'],
-  intro:['Cinque incontri di giornalismo giocabile nel centro storico. Scegli una tappa in qualsiasi ordine.','Five playable journalism encounters in the historic centre. Explore the stops in any order.'],
+  intro:['Per la demo AR scegli 05 · The Bots Ridge.','For the AR demo, choose 05 · The Bots Ridge.'],
   map:['Mappa','Map'], stops:['Tappe','Stops'], journal:['Taccuino','Notebook'],
   venueCount:['1 ingresso + 5 incontri','1 entry point + 5 encounters'],
   historic:['Centro storico','Historic centre'], mapStatus:['Sedi proposte','Proposed venues'],
@@ -15,7 +15,7 @@ const ui = {
   step:['TAPPA','STOP'], sample:['Incontro dimostrativo · Senza camera','Sample encounter · Camera-free'],
   add:['Aggiungi al taccuino','Add to notebook'], added:['Nel taccuino ✓','In notebook ✓'],
   postcardGuide:['Scorcio illustrato · Fronte della cartolina','Illustrated view · Postcard front'],
-  pilot:['Apri il pilota AR ↗','Open the AR pilot ↗'], saveFailed:['Salvato per questa sessione.','Saved for this session.'],
+  pilot:['Apri Field Reporter AR ↗','Open Field Reporter AR ↗'], saveFailed:['Salvato per questa sessione.','Saved for this session.'],
 };
 
 const byId = (id) => document.getElementById(id);
@@ -28,7 +28,7 @@ const toStorage = (key, value) => {
 const langKey = 'ijf-2027-pilot-language';
 const progressKey = 'ijf-2027-atlas-notebook';
 const validIds = new Set(stops.filter(stop=>!stop.type).map(stop=>stop.id));
-let lang = fromStorage(langKey)==='en' ? 'en' : 'it';
+let lang = (new URLSearchParams(location.search).get('lang')||fromStorage(langKey))==='en' ? 'en' : 'it';
 let saved;
 try {
   const previous = JSON.parse(fromStorage(progressKey));
@@ -315,7 +315,11 @@ function renderStop() {
     links.append(link(t('programme'),'https://www.journalismfestival.com/',true));
   } else {
     modal.append(el('p',stop.team,'dialog-place'),el('p',t('sample'),'demo-note'),renderEncounter(stop));
-    if(stop.pilot) links.append(link(t('pilot'),'./pilot/'));
+    if(stop.pilot){
+      const launch=el('div',null,'stop-actions');
+      launch.append(link(t('pilot'),'./reporter/index.html?lang='+lang),link(local(['Ingrandisci cartolina','Enlarge postcard']),'./reporter/card.webp',true));
+      postcard.after(launch,el('p',local(['Sul telefono apri Field Reporter AR. Sul computer ingrandisci la cartolina e inquadrala con il telefono.','Open Field Reporter AR on your phone. Enlarge the postcard on your computer and scan it with your phone.']),'demo-note'));
+    }
   }
   modal.append(links);
 }
@@ -369,3 +373,4 @@ new ResizeObserver(()=>{
 setView(view);
 setLanguage(lang);
 onHashChange();
+
