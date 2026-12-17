@@ -1,3 +1,4 @@
+import {semantic,evaluation} from './semantic.js?v=23';
 import {protect} from './privacy.js?v=19';
 import {daylight} from './light.js?v=16';
 import {contact} from './contact.js?v=21';
@@ -8,7 +9,7 @@ import {canyon} from './canyon.js?v=9';
 import {recognition} from './references.js?v=15';
 import * as T from './lib/three.js';
 import {actor} from './actor.js?v=9';
-import {floorRoom} from './floor.js?v=22';
+import {floorRoom} from './floor.js?v=23';
 import {choreography,animateCard} from './motion.js?v=11';
 const $=s=>document.getElementById(s);
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -50,7 +51,7 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
  function closeFeed(){
   if(!feed)return;
   feed.stream?.getTracks().forEach(t=>t.stop());feed.v.pause();feed.v.srcObject=null;
-  feed.undo?.();feed.v.remove();feed=null;manualPoint=null;$('light').style.removeProperty('visibility')
+  feed.analysis?.dispose();feed.undo?.();feed.v.remove();feed=null;manualPoint=null;$('light').style.removeProperty('visibility')
  }
  async function liveCamera(){
   closeFeed();const v=document.createElement('video');v.muted=true;v.playsInline=true;
@@ -62,7 +63,7 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
    a.undo=protect(v,failed);
    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
    if(feed!==a){stream.getTracks().forEach(t=>t.stop());return}
-   a.stream=stream;v.srcObject=stream;stream.getVideoTracks()[0].addEventListener('ended',failed);await v.play()
+   a.stream=stream;v.srcObject=stream;stream.getVideoTracks()[0].addEventListener('ended',failed);await v.play();if(feed===a&&evaluation())a.analysis=semantic(stage)
   }catch{failed()}
  }
  function display(visible){
@@ -140,6 +141,7 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
    camera.position.set(cx,1.52,dist);camera.lookAt(cx,1.52,0);
    camera.setViewOffset(w,h,0,h*(1.52/(dist*2*Math.tan(camera.fov*Math.PI/360))-.367),w,h);
    player.ring.visible=player.shadow.visible=false;
+   if(feed?.analysis&&feed.v.readyState>=2)feed.analysis.sample(feed.v);
    if(!feed)paving.draw(camera,body);
    else if(manualPoint){
     const scale=dist*2*Math.tan(camera.fov*Math.PI/360);

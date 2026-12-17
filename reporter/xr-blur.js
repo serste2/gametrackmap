@@ -18,8 +18,8 @@ export function readCamera(gl){
  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('camera program');
  const ctx=document.createElement('canvas').getContext('2d',{alpha:false});
  let pixels;
- function read(tex,width,height){
-  const k=Math.min(1,960/Math.max(width,height)),w=Math.round(width*k),h=Math.round(height*k);
+ function read(tex,width,height,limit=960){
+  const k=Math.min(1,limit/Math.max(width,height)),w=Math.round(width*k),h=Math.round(height*k);
   const get=n=>gl.getParameter(n);
   const old=[get(gl.CURRENT_PROGRAM),get(gl.VERTEX_ARRAY_BINDING),get(gl.DRAW_FRAMEBUFFER_BINDING),get(gl.READ_FRAMEBUFFER_BINDING),get(gl.VIEWPORT),get(gl.ACTIVE_TEXTURE),get(gl.COLOR_WRITEMASK)];
   gl.activeTexture(gl.TEXTURE0);const bound=get(gl.TEXTURE_BINDING_2D);
@@ -45,7 +45,7 @@ export function readCamera(gl){
  }
  return {read,dispose(){gl.deleteTexture(color);gl.deleteFramebuffer(fb);gl.deleteProgram(program);gl.deleteVertexArray(vao);ctx.canvas.width=0}}
 }
-export function cameraBlur(scene,session,renderer){
+export function cameraBlur(scene,session,renderer,analysis){
  const gl=renderer.getContext(),binding=new XRWebGLBinding(session,gl),reader=readCamera(gl);
  const out=document.createElement('canvas'),process=processor(out),tex=new T.CanvasTexture(out);
  tex.generateMipmaps=false;tex.minFilter=T.LinearFilter;
@@ -62,7 +62,7 @@ export function cameraBlur(scene,session,renderer){
   if(t<next&&quad.visible)return 'ready';
   const camera=view.camera,texture=binding.getCameraImage(camera);
   if(!texture)return 'failed';
-  process(reader.read(texture,camera.width,camera.height),detector);
+  const src=reader.read(texture,camera.width,camera.height);analysis?.sample(src,view);process(src,detector);
   tex.needsUpdate=true;quad.visible=true;next=t+85;return 'ready'
  },dispose(){quad.removeFromParent();material.dispose();quad.geometry.dispose();tex.dispose();reader.dispose();out.width=0}}
 }
