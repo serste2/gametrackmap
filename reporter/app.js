@@ -2,13 +2,13 @@ import {newsWire} from './coverage.js?v=9';
 import {dossiers} from './dispatches.js?v=5';
 import {speechTrack} from './voice.js?v=11';
 import {profile,custom,triggers as views,interview} from './profiles.js?v=15';
-import {buildScene} from './stage.js?v=18';
-import {newsroom} from './desk.js?v=9';
+import {buildScene} from './stage.js?v=19';
+import {newsroom} from './desk.js?v=19';
 import {roll2027} from './election.js?v=5';
 const lab=new URLSearchParams(location.search).get('room')==='1';
 const $=s=>document.getElementById(s);
 const svg=k=>'<svg aria-hidden="true"><use href="#'+k+'"/></svg>';
-let lang=new URL(location.href).searchParams.get('lang')==='en'?'en':'it',screen='home',state='',sound=!!window.speechSynthesis,spoken='',voiceId=0,toastId;
+let lang=new URL(location.href).searchParams.get('lang')==='en'?'en':'it',screen='home',state='',captions=true,spoken='',voiceId=0,toastId;
 let app,roomState='',range=0,showSheet=false;
 
 let firstOffer=true,lastPhase='',aligning=false;
@@ -24,7 +24,8 @@ const copy={
  limitedRoom:['Solo piano rilevato. Inquadra anche le pareti. Se non cambia, esci e usa la camera schermata.','Floor only. Scan nearby walls. If unchanged, exit and use the masked camera.'],
  noRange:['Profondità assente. Vista coperta. Riinquadra la stanza o esci.','Depth unavailable. View covered. Rescan the room or exit.'],
  centerOnly:['Punta il centro del display al suolo.','Aim the centre of the screen at the floor.'],
- depthMissing:['Questo browser non offre la profondità richiesta. Prova la camera schermata.','Required depth unavailable. Try the masked camera.'],maskFailed:['Filtro non disponibile. Scansione fermata. Puoi usare la foto della cartolina.','Filter unavailable. Scan stopped. Choose a postcard image instead.'],enlarge:['Apri immagine','Open image'],models:['Modello','Model'],move:['Sposta','Move'],
+ filterLoad:['Preparo le sagome sul dispositivo…','Preparing silhouettes on this device…'],
+ depthMissing:['Filtro AR non disponibile. Servono fotocamera WebXR e profondità. La prova in video non è in scala.','AR blur unavailable. WebXR camera and depth required. Video preview is not to scale.'],maskFailed:['Filtro non disponibile. Scansione fermata. Puoi usare la foto della cartolina.','Filter unavailable. Scan stopped. Choose a postcard image instead.'],enlarge:['Apri immagine','Open image'],models:['Modello','Model'],move:['Sposta','Move'],
  frameScene:['Centra il portale o l’area sullo sfondo. In prova scegli un punto fisso.','Centre the doorway or site in the background. For testing, choose any fixed landmark.'],
  levelView:['Alza il telefono verso lo sfondo.','Raise the phone towards the background.'],
  lowerAim:['Ora abbassa il telefono verso il suolo senza girarti.','Now tilt down towards the ground without turning.'],
@@ -57,44 +58,38 @@ const tr=k=>text(...copy[k]);
 const name={reporter:'Field Reporter',editor:'Editor',scientist:'Data Scientist'};
 function avatar(key){return '<span class="portrait"><img src="'+key+'.jpg" alt="'+name[key]+'"></span>'}
 function notify(line){$('toast').hidden=false;$('toast').textContent=line;clearTimeout(toastId);toastId=setTimeout(()=>$('toast').hidden=true,3400)}
-function voiceStop(){voiceId++;if('speechSynthesis' in window)speechSynthesis.cancel();if(app){app.flags.talk=0;app.flags.speech=null}}
-function say(){
- voiceStop();let token=voiceId;
- if(!spoken||!playing())return;app.flags.look=performance.now()+700;
- if(!sound)return;
- try{
-  const line=spoken.replace(fmt(roll2027),text('cento milioni seicentosettantanovemila trecentoventiquattro','one hundred million, six hundred and seventy-nine thousand, three hundred and twenty-four'));
-  const utter=new SpeechSynthesisUtterance(line);
-  utter.lang=text('it-IT','en-GB');
-  const pool=speechSynthesis.getVoices().filter(v=>v.lang.startsWith(lang));
-  const voice=pool.find(v=>v.localService&&/luca|cosimo|diego|daniel|alex|david|mark|thomas|fred|eddy|reed|ryan/i.test(v.name))||pool.find(v=>v.localService);
-  if(voice){utter.voice=voice;utter.lang=voice.lang}
-  utter.rate=.99;utter.pitch=.94;
-  const timeline=speechTrack(line,lang);
-  const started=()=>{
-   if(token!==voiceId)return;
-   const now=performance.now();
-   timeline.start(now);app.flags.speech=timeline;app.flags.talk=now+Math.max(22000,timeline.length*2)
-  };
-  const stopped=()=>{if(token===voiceId){app.flags.talk=0;app.flags.speech=null}};
-  utter.onstart=started;
-  utter.onboundary=e=>{
-   if(token!==voiceId||e.name==='sentence')return;
-   if(!app.flags.speech)started();
-   timeline.boundary(e.charIndex,performance.now())
-  };
-  let pausedAt=0;
-  utter.onpause=()=>{pausedAt=performance.now();stopped()};
-  utter.onresume=()=>{
-   if(token!==voiceId)return;
-   const now=performance.now();timeline.delay(now-pausedAt);
-   app.flags.speech=timeline;app.flags.talk=now+Math.max(22000,timeline.length*2)
-  };
-  utter.onend=stopped;
-  utter.onerror=()=>{if(token===voiceId){stopped();sound=false;tools();notify(text('Voce non disponibile. Leggi il dialogo a schermo.','Voice unavailable. Follow the on-screen dialogue.'))}};
-  speechSynthesis.speak(utter)
- }catch{sound=false;tools();notify(text('La sintesi vocale non è disponibile.','Speech synthesis is unavailable.'))}
+let captionTimer,captionLine='';
+const ccViews=['stage','roomUI'].map(id=>{
+ const el=document.createElement('span');el.hidden=true;el.lang=lang;
+ el.style.cssText='position:absolute;left:50%;transform:translateX(-50%);bottom:'+(id==='stage'?'6%':'24%')+';width:max-content;max-width:90%;font:600 clamp(13px,2.1vw,18px)/1.32 system-ui;color:white;background:rgba(7,26,30,.88);padding:5px 10px;border-radius:6px;pointer-events:none;z-index:6;text-align:center;white-space:normal';
+ $(id).append(el);return el
+});
+function showCC(){
+ ccViews.forEach((el,i)=>{el.textContent=captionLine;el.lang=lang;
+  el.hidden=!captions||!captionLine||!playing()||(i===1?(!app.room.active||!app.room.placed||showSheet):app.room.active)})
 }
+function voiceStop(){clearTimeout(captionTimer);captionLine='';ccViews.forEach(el=>el.hidden=true);if(app){app.flags.talk=0;app.flags.speech=null}}
+function say(){
+ voiceStop();if(!spoken||!playing())return;
+ const tmp=document.createElement('template');tmp.innerHTML=spoken;
+ const line=tmp.content.textContent.trim().replace(/\s+/g,' ');if(!line)return;
+ const now=performance.now(),timeline=speechTrack(line,lang);
+ timeline.start(now);app.flags.look=now+700;app.flags.speech=timeline;app.flags.talk=now+timeline.length;
+ const chunks=[];for(const word of line.split(' ')){
+  if(!chunks.length||chunks.at(-1).length+word.length>53)chunks.push(word);
+  else chunks[chunks.length-1]+=' '+word
+ }
+ let i=0;
+ function step(){captionLine=chunks[i++]||'';showCC();
+  if(captionLine)captionTimer=setTimeout(step,Math.max(1800,captionLine.length*Math.max(60,timeline.length/line.length)))}
+ step()
+}
+function ccButton(b){
+ b.textContent='CC';b.style.fontWeight='bold';b.style.opacity=captions?'1':'.62';
+ b.title=text(captions?'Nascondi sottotitoli':'Mostra sottotitoli',captions?'Hide subtitles':'Show subtitles');
+ b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',String(captions))
+}
+function toggleCC(){captions=!captions;tools();if(captions&&!captionLine)say();else showCC()}
 function action(id,label,icon='',kind=''){return '<button class="action '+kind+'" data-go="'+id+'">'+(icon?svg(icon):'')+label+'</button>'}
 function tools(){
  for(let n of document.querySelectorAll('[data-i]'))n.textContent=tr(n.dataset.i);
@@ -102,8 +97,7 @@ function tools(){
  $('it').setAttribute('aria-pressed',lang==='it');$('en').setAttribute('aria-pressed',lang==='en');
  const label=(el,v)=>{el.title=v;el.setAttribute('aria-label',v)};
  label($('home'),text('Perugia Game Track · Inizio','Perugia Game Track · Home'));label($('roster'),tr('team'));
- $('sound').innerHTML=svg(sound?'speaker':'muted');$('sound').setAttribute('aria-pressed',sound);
- label($('sound'),sound?text('Disattiva voce','Mute voice'):text('Attiva la voce del dispositivo','Enable device voice'));
+ ccButton($('sound'));
  label($('canvas'),text('Tocca il reporter per parlargli. Trascina per ruotarlo.','Tap the reporter to talk. Drag to rotate.'));
  label($('fit'),document.body.classList.contains('big')?tr('exit'):text('Espandi scena','Expand scene'));
 }
@@ -154,7 +148,7 @@ function refreshWire(){
 }
 let desk=custom?interview(text,action):newsroom(text,fmt,svg,action,wire);
 function sheet(open){
- showSheet=open;signal();
+ showSheet=open;showCC();signal();
  $('roomDialogue').hidden=!open;
  $('roomHint').hidden=!app.room?.placed||open||roomState!=='placed';
  $('roomHint').textContent=screen==='end'?text('Corso Matteotti · Direzione simulata','Corso Matteotti · Simulated direction'):screen==='meet'?text('Scegli un’elezione','Choose an election'):text('Mostra il dialogo','Show dialogue');
@@ -166,9 +160,7 @@ function roomLabels(){
  const code=roomState;
  $('xrLanguage').textContent=lang==='it'?'EN':'IT';
  $('xrLanguage').setAttribute('aria-label',text('English','Italiano'));
- $('xrAudio').innerHTML=svg(sound?'speaker':'muted');
- $('xrAudio').setAttribute('aria-label',text('Voce del reporter','Reporter voice'));
- $('xrAudio').setAttribute('aria-pressed',sound);
+ ccButton($('xrAudio'));
  $('xrClose').setAttribute('aria-label',text('Esci dalla realtà aumentata','Exit AR'));
  if(!code)return;
  const placed=app.room.placed;
@@ -227,8 +219,8 @@ function render(speak=true){
  const choose=action('photo',text('Scegli una foto','Choose a photo'),'cube');
  const startAR=action('ar',text('Avvia la scansione','Start scanning'),'scan','primary');
  const enter=action('floor',text('Inquadra lo sfondo','Frame the background'),'pin','primary');
- const protectedAR=action('depthRoom',text('AR · solo profondità','AR · depth only'),'pin','primary');
- const liveOption=navigator.mediaDevices?.getUserMedia?action('videoRoom',text('Camera schermata · 3D','Masked camera · 3D'),'scan'):'';
+ const protectedAR=action('depthRoom',text('AR · sagome sfumate','AR · soft silhouettes'),'pin','primary');
+ const liveOption=navigator.mediaDevices?.getUserMedia?action('videoRoom',text('Video filtrato · senza scala','Filtered video · not to scale'),'scan'):'';
  const flat=action('continue',text('Continua in 3D','Continue in 3D'),'cube');
  if(home){
   title='<h1>Field <span>Reporter</span></h1>';
@@ -240,7 +232,7 @@ function render(speak=true){
   before=thumbnails();
   txt=text('Scansiona o seleziona una foto della cartolina, della veduta urbana o del grifone per incontrare il reporter in 3D.','Scan or select a picture of the postcard, streetscape or griffin to meet the reporter in 3D.');
   items=(navigator.mediaDevices?.getUserMedia?startAR+action('mask',text('Scansione schermata','Masked scan'),'scan'):'')+choose+'<a class="action" href="../?lang='+lang+'">'+text('Mappa','Map')+'</a>';
-  after='<p class="note">'+text('Scansione schermata · mosaico locale e copertura di persone e veicoli rilevati. Possibili omissioni. In AR scegli la vista di profondità.','Masked scan · local mosaic with detected people and vehicles covered. May miss objects. Choose depth view for AR.')+'</p>';
+  after='<p class="note">'+text('Scansione schermata · sfocatura locale delle persone e dei veicoli rilevati. Possibili omissioni. In AR scegli le sagome sfumate.','Masked scan · local blur on detected people and vehicles. May miss objects. Choose soft silhouettes in AR.')+'</p>';
   after+='<p class="note">'+text('Su un solo dispositivo puoi usare uno screenshot dell’immagine. La foto resta sul dispositivo.','On one device, use a screenshot of the image. Your photo stays on this device.')+'</p>'
  }else if(scan){
   title='<h2>'+text('Trova il riferimento','Find the image')+'</h2>';
@@ -262,9 +254,9 @@ function render(speak=true){
   }
   if(lab||masked){
    title='<h2>'+text('Prova nel tuo ambiente','Try your space')+'</h2>';
-   txt=text('In AR esplora la stanza da fermo. Tocca uno spazio libero a 2–3 m e conferma il cerchio verde. La vista di profondità mostra sagome senza foto. La camera schermata usa un filtro sperimentale e un punto sullo schermo, senza ancoraggio fisico.','In AR, scan your surroundings while standing still. Tap a clear spot 2–3 m away and confirm the green ring. Depth view shows shapes without photographs. Masked camera uses experimental filtering and screen positioning, without a floor anchor.');
+   txt=text('In AR esplora la stanza da fermo. Tocca uno spazio libero a 2–3 m e conferma il cerchio verde. Ajibola è alto 1,80 m in AR. Le sagome sfumate sono sperimentali e possono mancare persone o veicoli. Il video filtrato è solo un’anteprima.','In AR, scan your surroundings while standing still. Tap a clear spot 2–3 m away and confirm the green ring. Ajibola is 1.80 m tall in AR. Experimental blur may miss people or vehicles. Filtered video is a preview only.');
    items=(floorAvailable?protectedAR+(masked?'':action('floor',text('AR · camera normale','AR · regular camera'),'pin')):'')+liveOption+flat;
-  }else if(floorAvailable)items+=protectedAR;
+  }else if(floorAvailable)items=protectedAR+action('floor',text('AR senza filtro','Unfiltered AR'),'pin')+flat;
  }else if(screen==='error'){
   const xr=!!app.matched&&['noXR','xrDenied','xrFailed'].includes(state);
   title='<h2>'+text(xr?'AR in scala reale':'Scansione interrotta',xr?'Life-size AR':'Scan interrupted')+'</h2>';
@@ -399,7 +391,7 @@ function popupView(kind){
   let qr=qrcode(0,'M');const link=new URL(location.href);link.hash='';link.searchParams.set('lang',lang);qr.addData(link.href);qr.make();$('qr').innerHTML=qr.createSvgTag({cellSize:4,margin:16,scalable:true});
  }else{
   let crew=(k,s)=>'<div class="portraitRow">'+avatar(k)+'<div><h3>'+name[k]+'</h3><p>'+s+'</p></div></div>';
-  $('inside').innerHTML='<div class="over">CCIJ / THE DATA VAULT CANYON</div><h2>'+text('La squadra','The team')+'</h2>'+crew('reporter',text('Ti accompagna su The Bots Ridge. Porta il kit da campo e ti aiuta a proteggere i frammenti.','He joins you on The Bots Ridge, carries the field kit and helps protect the fragments.'))+crew('editor',text('Dalla redazione ti affida la missione di recuperare i dati dell’inchiesta.','From the newsroom, the Editor sends you to recover the investigation’s data.'))+crew('scientist',text('Dopo il salvataggio, la Data Scientist ti guida nella ricostruzione dei dati.','Once rescued, the Data Scientist helps you restore the data.'))+'<hr><p class="note">'+text('Ritratti UEFN di CCIJ, 4 dicembre 2026. Modello 3D e dialoghi adattati per la demo. Le inchieste toccano Gambia, Finlandia, Francia e Nigeria. Le simulazioni sono contrassegnate. Voce sintetica facoltativa.','CCIJ portraits from UEFN, 4 December 2026. 3D model and dialogue adapted for this demo. Investigate elections in The Gambia, Finland, France and Nigeria. Simulations are labelled. Optional synthetic voice.')+'</p>';
+  $('inside').innerHTML='<div class="over">CCIJ / THE DATA VAULT CANYON</div><h2>'+text('La squadra','The team')+'</h2>'+crew('reporter',text('Ti accompagna su The Bots Ridge. Porta il kit da campo e ti aiuta a proteggere i frammenti.','He joins you on The Bots Ridge, carries the field kit and helps protect the fragments.'))+crew('editor',text('Dalla redazione ti affida la missione di recuperare i dati dell’inchiesta.','From the newsroom, the Editor sends you to recover the investigation’s data.'))+crew('scientist',text('Dopo il salvataggio, la Data Scientist ti guida nella ricostruzione dei dati.','Once rescued, the Data Scientist helps you restore the data.'))+'<hr><p class="note">'+text('Ritratti UEFN di CCIJ, 4 dicembre 2026. Modello 3D e dialoghi adattati per la demo. Le inchieste toccano Gambia, Finlandia, Francia e Nigeria. Le simulazioni sono contrassegnate. Sottotitoli facoltativi.','CCIJ portraits from UEFN, 4 December 2026. 3D model and dialogue adapted for this demo. Investigate elections in The Gambia, Finland, France and Nigeria. Simulations are labelled. Optional subtitles.')+'</p>';
  }
  if(!pop.open)pop.showModal()
 }
@@ -415,7 +407,7 @@ $('enlarge').onclick=()=>{selected=0;popupView('marker')};$('marker').onclick=()
 $('pop').onclick=e=>{if(e.target===$('pop'))$('pop').close()};
 $('fit').onclick=()=>big(!document.body.classList.contains('big'));
 $('turn').onclick=()=>{if(playing())app.turn()};
-$('sound').onclick=()=>{sound=!sound;tools();if(sound)say();else voiceStop()};
+$('sound').onclick=toggleCC;
 for(let l of ['en','it'])$(l).onclick=()=>{lang=l;render()};
 $('roomUI').addEventListener('beforexrselect',e=>e.preventDefault());
 $('roomTouch').onclick=e=>{
@@ -433,7 +425,7 @@ $('roomHint').onclick=()=>{
  aligning=false;app.flags.since=performance.now()-2700;sheet(false)
 };
 $('xrOpen').onclick=()=>{aligning=false;sheet(!showSheet)};
-$('xrAudio').onclick=()=>{sound=!sound;tools();if(sound&&app.room.placed)say();else voiceStop()};
+$('xrAudio').onclick=toggleCC;
 $('roomDialogue').onclick=$('dialogue').onclick=e=>{const b=e.target.closest('[data-go],[data-wirecmd]');if(b?.dataset.wirecmd)wire.command(b.dataset.wirecmd);else if(b)go(b.dataset.go)};
 window.addEventListener('keydown',e=>{if(e.key==='Escape')big(false)});
 function pause(){app.closeFeed();if(app.room?.active)return;voiceStop();if(app.live){if(screen!=='scan')resumable=screen;app.stop();status('paused')}}

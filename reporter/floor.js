@@ -1,7 +1,8 @@
+import {cameraBlur} from './xr-blur.js?v=19';
 import {heading,wrap} from './light.js?v=16';
 import {profile} from './profiles.js?v=15';
 import * as T from './lib/three.js';
-import {surroundings} from './surroundings.js?v=18';
+import {surroundings} from './surroundings.js?v=19';
 
 // The 3D preview fits the model into a studio frame. WebXR world units are metres.
 export const LIFE_HEIGHT=profile.height, STUDIO_HEIGHT=1.94;
@@ -66,7 +67,7 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
  }
  function finish(s,reason){
   if(current!==s)return;
-  if(s.privateView)document.getElementById('roomUI').style.removeProperty('background');lighting.listen(false);release(s);s.space?.dispose();current=null;
+  if(s.privateView)document.getElementById('roomUI').style.removeProperty('background');s.blur?.dispose();lighting.listen(false);release(s);s.space?.dispose();current=null;
   try{s.source?.cancel()}catch{}
   s.base?.removeEventListener('reset',s.rebase);
   if(xr){xr.setAnimationLoop(null);xr.enabled=false}
@@ -155,6 +156,16 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
    cover(true);root.visible=mark.g.visible=false;s.ready=false;
    tell(s,'noRange');renderer.render(scene,camera);return
   }
+  if(s.privateView){
+   let result='failed';
+   try{result=s.blur.update(pose.views[0],t)}catch{}
+   if(result!=='ready'){
+    cover(true);root.visible=mark.g.visible=false;s.ready=false;
+    if(result==='loading'){tell(s,'filterLoad');return}
+    if(!s.exiting){s.exiting=true;s.reason='depthMissing';s.session.end().catch(()=>finish(s,s.reason))}
+    return
+   }
+  }
   if(s.placed){
    let tracked=true;
    if(s.anchor){
@@ -234,16 +245,17 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
   try{
    // Keep requestSession directly on the user gesture after the card scanner exits.
    const session=s.session=await navigator.xr.requestSession('immersive-ar',{
-    requiredFeatures:['hit-test','dom-overlay',...(privateView?['depth-sensing']:[])],optionalFeatures:['anchors','mesh-detection','local-floor','plane-detection',...(privateView?[]:['depth-sensing'])],
+    requiredFeatures:['hit-test','dom-overlay',...(privateView?['depth-sensing','camera-access']:[])],optionalFeatures:['anchors','mesh-detection','local-floor','plane-detection',...(privateView?[]:['depth-sensing'])],
     depthSensing:{usagePreference:['cpu-optimized'],dataFormatPreference:['luminance-alpha','float32'],depthTypeRequest:['smooth','raw'],matchDepthView:true},
     domOverlay:{root:overlay}
    });
    if(current!==s){await session.end();return}
-   if(privateView&&(session.environmentBlendMode==='additive'||!renderer.capabilities?.isWebGL2||session.depthUsage!=='cpu-optimized')){s.reason='depthMissing';await session.end();finish(s,s.reason);return}
+   if(privateView&&(!globalThis.XRWebGLBinding?.prototype?.getCameraImage||session.environmentBlendMode==='additive'||!renderer.capabilities?.isWebGL2||session.depthUsage!=='cpu-optimized')){s.reason='depthMissing';await session.end();finish(s,s.reason);return}
    session.addEventListener('end',()=>queueMicrotask(()=>finish(s,s.reason)),{once:true});
    xr.enabled=true;xr.setReferenceSpaceType('local');
    await xr.setSession(session);
    if(current!==s)return;
+   if(privateView)s.blur=cameraBlur(scene,session,renderer);
    s.base=xr.getReferenceSpace();
    s.space=surroundings(scene,session,renderer.capabilities?.isWebGL2,privateView);
    // Prefer an independently reported floor height when the runtime has one.
@@ -259,7 +271,7 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
    tell(s,'levelView')
   }catch(e){
    if(current!==s)return;
-   s.reason=privateView&&e.name==='NotSupportedError'?'depthMissing':['SecurityError','NotAllowedError'].includes(e.name)?'xrDenied':e.name==='NotSupportedError'?'noXR':'xrFailed';
+   s.reason=privateView&&e.name!=='NotAllowedError'&&e.name!=='SecurityError'?'depthMissing':['SecurityError','NotAllowedError'].includes(e.name)?'xrDenied':e.name==='NotSupportedError'?'noXR':'xrFailed';
    try{await s.session?.end()}catch{}
    finish(s,s.reason)
   }

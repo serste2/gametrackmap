@@ -1,4 +1,4 @@
-import {protect} from './privacy.js?v=17';
+import {protect} from './privacy.js?v=19';
 import {daylight} from './light.js?v=16';
 import {contact} from './contact.js?v=15';
 import {depthLayer} from './surroundings.js?v=18';
@@ -8,7 +8,7 @@ import {canyon} from './canyon.js?v=9';
 import {recognition} from './references.js?v=15';
 import * as T from './lib/three.js';
 import {actor} from './actor.js?v=9';
-import {floorRoom} from './floor.js?v=18';
+import {floorRoom} from './floor.js?v=19';
 import {choreography,animateCard} from './motion.js?v=11';
 const $=s=>document.getElementById(s);
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -60,7 +60,7 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
   try{
    $('light').style.visibility='hidden';
    a.undo=protect(v,failed);
-   const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:640},height:{ideal:480}},audio:false});
+   const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
    if(feed!==a){stream.getTracks().forEach(t=>t.stop());return}
    a.stream=stream;v.srcObject=stream;stream.getVideoTracks()[0].addEventListener('ended',failed);await v.play()
   }catch{failed()}

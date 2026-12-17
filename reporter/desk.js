@@ -88,7 +88,7 @@ export function newsroom(t,fmt,svg,action,wire){
    let body='<div class="proof"><div class="micro">'+heading+'</div><div class="values '+(line.samples.length===4?'four':'')+'">'+
     line.samples.map(([label,_,value],i)=>input('sample'+i,label+(value!==undefined?'<b>'+(line.widget==='delta'&&value>0?'+':'')+fmt(value)+'</b>':''),!!(mask&(1<<i)))).join('')+'</div>';
    const active=line.samples.filter((r,i)=>mask&(1<<i));
-   if(one)body+='<div class="finding">'+(active[0]?.[1]||t('Tocca una voce per sentire il reporter.','Tap a label to hear the reporter.'))+'</div>';
+   if(one)body+='<div class="finding">'+(active[0]?.[1]||t('Tocca una voce per leggere la risposta.','Tap a label to read the reply.'))+'</div>';
    else {
     let metric=t('Totale','Total')+'  '+fmt(sum);
     if(line.widget==='ages'){

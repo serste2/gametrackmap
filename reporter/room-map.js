@@ -50,11 +50,7 @@ export function veil(scene,depth){
   vec3 ink=vec3(.039,.108,.13);
   gl_FragColor=vec4(ink,1.);
   if(!ready||any(lessThan(depthUV,vec2(0.)))||any(greaterThanEqual(depthUV,vec2(1.))))return;
-  vec2 q=(floor(depthUV*vec2(96.,128.))+.5)/vec2(96.,128.);
-  float z=texture2D(depthMap,q).r*units;
-  if(!(z>.08&&z<30.))return;
-  float tone=floor(16.*exp(-.30*z))/16.;
-  gl_FragColor=vec4(mix(ink,vec3(.56,.82,.79),tone),1.);
+  // Neutral backing behind the filtered camera pass.
  }`});
  const plane=new T.Mesh(new T.PlaneGeometry(2,2),mat);
  plane.frustumCulled=false;plane.renderOrder=-9999;plane.name='Room depth only';scene.add(plane);
