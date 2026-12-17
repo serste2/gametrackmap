@@ -2,18 +2,18 @@ import {cameraBlur} from './xr-blur.js?v=19';
 import {heading,wrap} from './light.js?v=16';
 import {profile} from './profiles.js?v=15';
 import * as T from './lib/three.js';
-import {surroundings} from './surroundings.js?v=19';
+import {surroundings} from './surroundings.js?v=20';
 
 // The 3D preview fits the model into a studio frame. WebXR world units are metres.
 export const LIFE_HEIGHT=profile.height, STUDIO_HEIGHT=1.94;
 const up=Math.cos(12*Math.PI/180);
-export function floorCheck(matrix,eye){
+export function floorCheck(matrix,eye,compact=false){
  if(!matrix||!Number.isFinite(matrix[5]+matrix[12]+matrix[13]+matrix[14]+eye.x+eye.y+eye.z))return 'search';
  // Column Y of a hit pose is the surface normal. Avoid walls, ceilings and high counters.
  if(matrix[5]<up)return 'level';
  const drop=eye.y-matrix[13],range=Math.hypot(matrix[12]-eye.x,matrix[14]-eye.z);
  if(drop<.86||drop>2.42)return 'lower';
- if(range<1.10)return 'near';
+ if(range<(compact?.8:1.10))return 'near';
  if(range>5.8)return 'far';
  return 'candidate'
 }
@@ -28,8 +28,19 @@ function target(){
  const band=ring(.31,.337,0xfffcf4,.003);
  for(let i=0;i<4;i++)ring(.346,.374,0xfffcf4,.003,.29,Math.PI*.5*i-.145);
  ring(0,.034,0x112b26,.001);ring(0,.024,0xfcf9f0,.003);
+ // Preview real height without scaling the character to fit the phone.
+ const gauge=new T.Group();g.add(gauge);
+ const ink=new T.MeshBasicMaterial({color:0x81ffda,transparent:true,opacity:.72,depthWrite:false,toneMapped:false});
+ function tick(y,w,h){
+  const bar=new T.Mesh(new T.BoxGeometry(w,h,.008),ink);
+  bar.position.y=y;gauge.add(bar)
+ }
+ tick(LIFE_HEIGHT/2,.006,LIFE_HEIGHT);
+ for(let y=.30;y<LIFE_HEIGHT-.01;y+=.30)tick(y,.08,.008);
+ tick(LIFE_HEIGHT,.21,.012);
+ gauge.visible=false;
  g.visible=false;
- return {g,ready(v){band.material.color.set(v?0x55ffd0:0xffcc48)}}
+ return {g,gauge,ready(v){band.material.color.set(v?0x55ffd0:0xffcc48)}}
 }
 function groundShadow(){
  const size=64,a=new Uint8Array(size*size*4);
@@ -115,7 +126,7 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
    pose=hit?.getPose(s.base);
   }catch{}
   if(!pose){invalid(s,t-s.start>8500?'helpFloor':'search');return}
-  const matrix=pose.transform.matrix,check=floorCheck(matrix,eye);
+  const matrix=pose.transform.matrix,check=floorCheck(matrix,eye,s.free);
   if(check!=='candidate'){invalid(s,check);return}
   if(s.floor){
    let fp;try{fp=frame.getPose(s.floor,s.base)}catch{}
@@ -127,14 +138,16 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
   point.set(matrix[12],matrix[13],matrix[14]);
   const deviation=wrap(Math.atan2(point.x-eye.x,eye.z-point.z)-s.axis);
   if(!s.free&&Math.abs(deviation)>.16){invalid(s,deviation>0?'backLeft':'backRight');return}
-  const issue=s.space.check(point,Math.atan2(eye.x-point.x,eye.z-point.z));
+  const issue=s.space.check(point,Math.atan2(eye.x-point.x,eye.z-point.z),s.free);
   if(issue){invalid(s,issue);return}
   const pos=mark.g.position;
-  if(s.since===null||t-s.lastHit>250||pos.distanceTo(point)>.16||Math.abs(pos.y-point.y)>.05){
+  if(s.since===null||t-s.lastHit>(s.free?550:250)||pos.distanceTo(point)>.16||Math.abs(pos.y-point.y)>.05){
    pos.copy(point);s.since=t;s.confirm=false
-  }else pos.lerp(point,.43);
+  }else if(!s.free||pos.distanceTo(point)>.025)pos.lerp(point,s.free?.19:.43);
   s.lastHit=t;
-  mark.g.visible=true;s.ready=t-s.since>=400;mark.ready(s.ready);
+  mark.g.visible=true;s.ready=t-s.since>=(s.free?260:400);mark.ready(s.ready);
+  mark.gauge.visible=s.free&&s.ready;
+  mark.gauge.rotation.y=Math.atan2(eye.x-pos.x,eye.z-pos.z);
   if(s.confirm&&s.ready){
    s.confirm=false;
    if(want.distanceTo(point)<.19){pin(s,hit,frame,point);return}
@@ -171,7 +184,11 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
    if(s.anchor){
     let ap;
     try{ap=frame.getPose(s.anchor.anchorSpace,s.base)}catch{}
-    if(ap&&!ap.emulatedPosition)root.position.copy(ap.transform.position);
+    if(ap&&!ap.emulatedPosition){
+     const p=ap.transform.position,d=root.position.distanceTo(p);
+     if(!s.free||d>.12)root.position.copy(p);
+     else if(d>.009)root.position.lerp(p,1-Math.exp(-Math.max(0,t-s.last)*.009))
+    }
     else tracked=false;
    }
    root.visible=tracked;
@@ -185,7 +202,7 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
     const bearing=dx*dx+dz*dz>.04?Math.atan2(dx,dz):yaw;
     const target=s.direction??bearing;
     const delta=Math.atan2(Math.sin(target-yaw),Math.cos(target-yaw));
-    const change=delta*(1-Math.exp(-dt*8));
+    const change=s.free&&s.direction==null&&Math.abs(delta)<.05?0:delta*(1-Math.exp(-dt*(s.free?4:8)));
     turntable.rotation.y+=T.MathUtils.clamp(change,-dt*2.9,dt*2.9);
     const facing=root.rotation.y+turntable.rotation.y;
     const space=s.space.clearance(root.position,facing,walking?.()??true);
@@ -205,7 +222,10 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
     }
     if(s.collision!=null){
      if(s.space.mode!=='depth')root.visible=false;
-     if(t-s.collision>900&&s.clearAt==null){
+     if(s.free&&t-s.collision>550&&s.clearAt==null){
+      root.visible=false;tell(s,'occupied')
+     }
+     if(t-s.collision>(s.free?4000:900)&&s.clearAt==null){
       release(s);s.start=t;tell(s,'occupied');s.last=t;
       renderer.render(scene,camera);return
      }
@@ -323,3 +343,4 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
  function resetDirection(){if(current)current.direction=null}
  return {start,end,confirm,get survey(){return current?.space?.survey||[0,0,0]},get oriented(){return lighting.oriented},relocate,tap,aimAtRoom,resetDirection,get sensing(){return current?.space?.mode||"floor"},get active(){return !!current},get placed(){return !!current?.placed}}
 }
+

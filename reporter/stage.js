@@ -1,14 +1,14 @@
 import {protect} from './privacy.js?v=19';
 import {daylight} from './light.js?v=16';
 import {contact} from './contact.js?v=15';
-import {depthLayer} from './surroundings.js?v=18';
+import {depthLayer} from './surroundings.js?v=20';
 import {profile,triggers} from './profiles.js?v=15';
 import {piazza} from './piazza.js';
 import {canyon} from './canyon.js?v=9';
 import {recognition} from './references.js?v=15';
 import * as T from './lib/three.js';
 import {actor} from './actor.js?v=9';
-import {floorRoom} from './floor.js?v=19';
+import {floorRoom} from './floor.js?v=20';
 import {choreography,animateCard} from './motion.js?v=11';
 const $=s=>document.getElementById(s);
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -280,3 +280,4 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
  }
  return {testRoom(){if(new URLSearchParams(location.search).get("room")==="1")permit=triggers[0]},liveCamera,closeFeed,get cameraLive(){return !!feed},moveCamera(){manualPoint=null},preview,canPreview:!!renderer?.capabilities.isWebGL2,photo,start,stop,lock,display,get matched(){return permit},room,flags,loadModel,webgl:!!renderer,turn(){aim+=Math.PI/2},front(){aim=0},get live(){return !!sess},get visible(){return anchor.visible}}
 }
+

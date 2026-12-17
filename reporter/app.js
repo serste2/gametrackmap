@@ -2,7 +2,7 @@ import {newsWire} from './coverage.js?v=9';
 import {dossiers} from './dispatches.js?v=5';
 import {speechTrack} from './voice.js?v=11';
 import {profile,custom,triggers as views,interview} from './profiles.js?v=15';
-import {buildScene} from './stage.js?v=19';
+import {buildScene} from './stage.js?v=20';
 import {newsroom} from './desk.js?v=19';
 import {roll2027} from './election.js?v=5';
 const lab=new URLSearchParams(location.search).get('room')==='1';
@@ -173,7 +173,7 @@ function roomLabels(){
  $('floorTitle').textContent=ready?text('Punto a ','Spot at ')+fmt(range)+' m':text('Corso Matteotti · Prova AR','Corso Matteotti · AR test');
  $('floorMsg').textContent=code==='placed'?'':tr(ready&&app.room.sensing!=='floor'?app.room.sensing:code);
  if(lab&&!placed)$('floorTitle').textContent=ready?text('Punto a ','Spot at ')+fmt(range)+' m':text('Scansione ambiente','Room scan');
- if(ready&&lab)$('floorMsg').textContent=text('Tocca un altro punto o conferma.','Tap another spot or confirm.');
+ if(ready&&lab)$('floorMsg').textContent=text('Asta di 1,80 m · Conferma o cambia punto.','1.80 m guide · Confirm or tap another spot.');
  if(ready)$('floorMsg').textContent+=' · '+(app.room.oriented?text('Luce orientata','Aligned lighting'):text('Luce simulata','Simulated lighting'));
  sheet(placed&&showSheet)
 }
@@ -254,7 +254,7 @@ function render(speak=true){
   }
   if(lab||masked){
    title='<h2>'+text('Prova nel tuo ambiente','Try your space')+'</h2>';
-   txt=text('In AR esplora la stanza da fermo. Tocca uno spazio libero a 2–3 m e conferma il cerchio verde. Ajibola è alto 1,80 m in AR. Le sagome sfumate sono sperimentali e possono mancare persone o veicoli. Il video filtrato è solo un’anteprima.','In AR, scan your surroundings while standing still. Tap a clear spot 2–3 m away and confirm the green ring. Ajibola is 1.80 m tall in AR. Experimental blur may miss people or vehicles. Filtered video is a preview only.');
+   txt=text('In AR esplora la stanza da fermo. Tocca il pavimento libero da 80 cm in poi. Conferma il cerchio verde e alza il telefono per vedere il viso. Ajibola è alto 1,80 m in AR. Le sagome sfumate sono sperimentali e possono mancare persone o veicoli. Il video filtrato è solo un’anteprima.','In AR, scan your surroundings while standing still. Tap a clear floor spot at least 80 cm away. Confirm the green ring and tilt up to see his face. Ajibola is 1.80 m tall in AR. Experimental blur may miss people or vehicles. Filtered video is a preview only.');
    items=(floorAvailable?protectedAR+(masked?'':action('floor',text('AR · camera normale','AR · regular camera'),'pin')):'')+liveOption+flat;
   }else if(floorAvailable)items=protectedAR+action('floor',text('AR senza filtro','Unfiltered AR'),'pin')+flat;
  }else if(screen==='error'){
@@ -519,3 +519,4 @@ if(lab){
   status.textContent=points||walls||meshes?text(points+' campioni · '+walls+' piani verticali · '+meshes+' mesh',points+' samples · '+walls+' vertical planes · '+meshes+' meshes'):text('Cerco superfici e volumi','Looking for surfaces and volumes')
  },500)
 }
+

@@ -246,9 +246,9 @@ export function surroundings(scene,session,webgl2,privateView=false){
   }
   return false
  }
- function check(pt,yaw){
-  if(wallNear(pt,.61))return 'wall';
-  if(memory.near(pt,.47,depth)||guard.blocked(pt)||environmentMesh.occupied(pt))return 'occupied';
+ function check(pt,yaw,compact=false){
+  if(wallNear(pt,compact?.34:.61))return 'wall';
+  if(memory.near(pt,compact?.31:.47,depth)||guard.blocked(pt,null,null,compact?yaw:null)||environmentMesh.occupied(pt))return 'occupied';
   return ''
  }
  const side=new T.Vector3();
@@ -287,7 +287,7 @@ export function volumeGuard(depth,planes,meshes){
   inv.fromArray(v.projectionMatrix).invert();
   world.fromArray(v.transform.matrix)
  }
- function blocked(base,body,player){
+ function blocked(base,body,player,yaw=null){
   if(!depth.mesh.visible&&!planes.length&&!meshes.length)return false;
   bounds.makeEmpty();
   for(const box of bands)box.makeEmpty();
@@ -306,6 +306,16 @@ export function volumeGuard(depth,planes,meshes){
   }else{
    // Reserve space for the first pose, backpack and extended forearms.
    for(let i=0;i<18;i++){
+    // Measured first pose in metres, including pack and the forward hand.
+    if(yaw!==null){
+     const x=i<8?.25:i<15?.38:.21;
+     const back=i<8?.12:i<15?.25:.12,front=i<8?.24:i<9?.30:i<11?.49:i<15?.29:.22;
+     const c=Math.cos(yaw),s=Math.sin(yaw),mid=(front-back)/2,d=(front+back)/2;
+     const dx=Math.abs(c)*x+Math.abs(s)*d,dz=Math.abs(s)*x+Math.abs(c)*d;
+     bands[i].min.set(base.x+s*mid-dx,base.y+i*.1,base.z+c*mid-dz);
+     bands[i].max.set(base.x+s*mid+dx,base.y+(i+1)*.1,base.z+c*mid+dz);
+     continue
+    }
     const r=i<7?.29:i<15?.51:.24;
     bands[i].min.set(base.x-r,base.y+i*.1,base.z-r);
     bands[i].max.set(base.x+r,base.y+(i+1)*.1,base.z+r)
@@ -352,3 +362,4 @@ export function volumeGuard(depth,planes,meshes){
  }
  return {view,blocked}
 }
+
