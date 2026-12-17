@@ -1,0 +1,117 @@
+<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Perugia · Game Track / Studio spaziale</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#fff9e6;background:#142b29;font:15px system-ui;overflow:hidden}canvas{display:block;touch-action:none}header,aside,footer,#info{position:fixed;z-index:2}header{top:18px;left:20px;right:20px;display:flex;align-items:center;justify-content:space-between;pointer-events:none}button,summary{cursor:pointer}button,summary,.brand,#info{background:#102823f5;border:1px solid #ffffff36;color:inherit;padding:12px 17px;border-radius:26px;font:600 14px system-ui;pointer-events:auto}.brand{letter-spacing:.08em;font:600 13px monospace}b{color:#86eed0}button:hover,button:focus-visible{background:#33524c}button.on{color:#102823;background:#ffdc44}aside{left:20px;top:82px}summary{display:inline-block}nav{display:grid;gap:4px;padding:8px;background:#102823ed;border-radius:20px;margin-top:8px}nav button{text-align:left;border:none;background:none;padding:11px 12px}nav span{font:13px monospace;margin-right:10px}#info{left:20px;bottom:40px;border-radius:14px;max-width:min(440px,65vw);font-weight:400}h1{font-size:clamp(17px,2vw,24px);margin:3px 0 7px;letter-spacing:-.03em}small{font:12px monospace;color:#93ebd1}footer{right:18px;bottom:40px;display:grid;grid-template-columns:repeat(3,46px);gap:4px}footer button{padding:0;height:46px;font-size:21px}#credit{position:fixed;bottom:0;left:0;right:0;font:11px system-ui;background:#102823dd;padding:5px 12px;text-align:right;z-index:3}a{color:inherit}#message{position:fixed;top:30%;left:50%;transform:translateX(-50%);background:#102823ed;border-radius:16px;padding:18px;z-index:4;max-width:90%}
+@media(max-width:680px){header{left:9px;right:9px;top:9px}.brand{font-size:10px;padding:11px}.brand span{display:none}button,summary{font-size:12px;padding:11px}aside{left:10px;top:58px}#info{bottom:38px;left:8px;font-size:12px;padding:10px;max-width:calc(100vw - 156px)}footer{right:7px;grid-template-columns:repeat(3,42px)}#credit{font-size:9px}small{font-size:10px}}@media(max-height:540px){nav{max-height:48vh;overflow:auto}#info{max-height:82px;overflow:auto}aside{top:63px}details[open] nav{position:relative;z-index:6}aside{z-index:5}}
+</style>
+<header><div class="brand"><b>✳</b> PERUGIA <span> / GAME TRACK</span></div><div><button id="map">Dall’alto</button> <button id="home">Piazza 05</button> <button id="vr">VR</button></div></header>
+<aside><details id="menu"><summary>06 tappe　＋</summary><nav id="list"></nav></details></aside>
+<div id="info"><small id="kind"></small><h1 id="title"></h1><div id="help"></div></div>
+<footer><button data-key="q">↶</button><button data-key="w">↑</button><button data-key="e">↷</button><button data-key="a">←</button><button data-key="s">↓</button><button data-key="d">→</button></footer>
+<div id="credit">Studio su piano orizzontale · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · <a href="https://github.com/microsoft/GlobalMLBuildingFootprints">Microsoft</a> · <a href="credits.txt">Fonti e licenze</a></div>
+<div id="message">Caricamento della piazza…</div>
+<script type="module">
+import * as T from '../reporter/lib/three.js';
+const $=id=>document.getElementById(id),msg=$('message');
+let timer;
+function notice(t){msg.hidden=false;msg.textContent=t;clearTimeout(timer);timer=setTimeout(()=>msg.hidden=true,5100)}
+async function unpack(name){const text=await (await fetch(name+'.b64')).text();let bin=Uint8Array.from(atob(text),x=>x.charCodeAt(0));return new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip')))}
+async function start(){
+const {town,roads,stops}=await (await unpack('town')).json();
+const r=new T.WebGLRenderer({antialias:true});document.body.appendChild(r.domElement);r.xr.enabled=true;r.xr.setReferenceSpaceType('local-floor');r.setPixelRatio(Math.min(1.7,devicePixelRatio));r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;r.shadowMap.autoUpdate=false;
+const s=new T.Scene(),eye=new T.PerspectiveCamera(67,1,.05,1600),rig=new T.Group();s.add(rig);rig.add(eye)
+const hemi=new T.HemisphereLight(0xfffaff,0xd3c4af,1.66);s.add(hemi);s.background=new T.Color(0xb7d2de);s.fog=new T.FogExp2(0xd0dcde,.004)
+const sun=new T.DirectionalLight(0xffe6be,2.1);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-44,right:44,top:44,bottom:-44,near:.1,far:240});sun.shadow.normalBias=.027;sun.shadow.bias=-.00015;s.add(sun,sun.target)
+function mesh(geo,mat,shadow=true){const o=new T.Mesh(geo,mat);o.castShadow=shadow;o.receiveShadow=true;s.add(o);return o}
+let pos=[],col=[];
+function tri(a,b,c,rgb){pos.push(...a,...b,...c);for(let i=0;i<3;i++)col.push(...rgb)}
+function batch(sh=true){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(col,3));g.computeVertexNormals();pos=[];col=[];return mesh(g,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),sh)}
+const grid=document.createElement('canvas');grid.width=2200;grid.height=3040;let ctx=grid.getContext('2d');ctx.setTransform(4,0,0,-4,1100,1520);ctx.lineWidth=.68;ctx.lineJoin='round';
+function region(R){ctx.beginPath();for(let ring of R){ring.forEach(([x,y],j)=>j?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath()}ctx.fill('evenodd');ctx.stroke()}
+for(const [h,R] of town){
+ region(R);const rings=R.map(r=>r.map(([x,y])=>new T.Vector2(x,y))),faces=T.ShapeUtils.triangulateShape(rings[0],rings.slice(1)),all=rings.flat().map(p=>[p.x,h,-p.y]);
+ let f=.32+.085*Math.sin(7*all[0][0]),wall=[f,f*1.03,f*1.06];
+ for(const [a,b,c] of faces)tri(all[a],all[b],all[c],[.47,.485,.5])
+ for(const ring of R)ring.forEach(([x,y],j)=>{let [u,v]=ring[(j+1)%ring.length];tri([x,0,-y],[x,h,-y],[u,h,-v],wall);tri([x,0,-y],[u,h,-v],[u,0,-v],wall)})
+}
+batch()
+region([[[102.3,85.3],[128,85.3],[124,105],[104,110],[102,104],[102,95],[105.2,95],[105.2,92],[102,92]]])
+let mask=ctx.getImageData(0,0,2200,3040).data
+function free(x,z){return Math.abs(x)<232&&Math.abs(z)<345&&!mask[4*(Math.floor(1520+4*z)*2200+Math.floor(1100+4*x))+3]}
+let d=new DataView(await (await unpack('detail')).arrayBuffer())
+for(let i=0;i<d.byteLength;i+=21){
+ let rgb=[0,1,2].map(j=>d.getUint8(i+j)/255)
+ function v(k){let x=d.getInt16(i+k,true)/1000,y=d.getInt16(i+k+2,true)/1000,z=d.getInt16(i+k+4,true)/1000;return [102.3231+.002844*x+.999667*y,z,-104.2011+1.000683*x+.031146*y]}
+ tri(v(3),v(9),v(15),rgb)
+}
+const palace=batch()
+mesh(new T.PlaneGeometry(2000,2000),new T.MeshLambertMaterial({color:0xbfc4c2}),false).rotation.x=-Math.PI/2
+for(let [type,line] of roads)for(let i=1;i<line.length;i++){
+ const [x,y]=line[i-1],[u,v]=line[i],k=(['footway','steps','path'].includes(type)?1:2.1)/(Math.hypot(u-x,v-y)||1),a=(v-y)*k,b=(x-u)*k,c=[.36,.37,.38]
+ let A=[x+a,.014,-y-b],B=[x-a,.014,-y+b],D=[u+a,.014,-v-b],E=[u-a,.014,-v+b];tri(A,B,D,c);tri(B,D,E,c)
+}
+batch(false)
+for(let i=0;i<20;i++)for(let j=0;j<52;j++){
+ let x=102.35-(i+1)*.86,z=-108+j*.54+(i%2)*.27,a=.29+.06*Math.sin(i*67+j*11),c=[a,a*.93,a*.83]
+ let A=[x,.031,z],B=[x+.849,.031,z],D=[x,.031,z+.53],E=[x+.849,.031,z+.53];tri(A,B,D,c);tri(B,D,E,c)
+}
+batch(false)
+const marks=[],keys=new Set();let air=false,yaw=0,pitch=0,dist=600,cur=5,drag=null,vr=false;
+stops.forEach(([id,n,x,y,u,v],i)=>{
+ const btn=document.createElement('button');btn.innerHTML='<span>'+id+'</span>'+n;btn.onclick=()=>jump(i);$('list').append(btn)
+ const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');g.fillStyle=i===5?'#ffdc44':'#102823';g.beginPath();g.arc(64,64,59,0,7);g.fill();g.strokeStyle='white';g.lineWidth=5;g.stroke();g.font='bold 54px monospace';g.fillStyle=i===5?'#102823':'white';g.textAlign='center';g.fillText(id,64,82)
+ const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;let o=new T.Sprite(new T.SpriteMaterial({map:tex,depthTest:false,transparent:true}));o.position.set(x,35,-y);o.renderOrder=10;o.userData.i=i;s.add(o);marks.push(o)
+})
+function switchMode(a){air=a;keys.clear();$('menu').open=false;$('map').classList.toggle('on',air);marks.forEach(o=>o.visible=a);s.fog.density=a?.00046:.004;r.shadowMap.enabled=!a;r.shadowMap.needsUpdate=true}
+function jump(i){
+ cur=i;switchMode(false);const [id,n,x,y,u,v]=stops[i];rig.position.set(u,0,-v);yaw=i===5?-1.54:Math.atan2(u-x,y-v);pitch=i===5?.305:.1
+ sun.target.position.set(u,0,-v);sun.position.set(u-47,99,-v+38)
+ $('kind').textContent=id+' / '+(i===5?'RICOSTRUZIONE · MATTEOTTI':'VOLUMI DI CONTESTO');$('title').textContent=i===5?'Palazzo del Capitano del Popolo':n
+ $('help').textContent='Trascina per guardarti intorno. Usa le frecce o WASD per camminare.'
+ Array.from($('list').children).forEach((b,j)=>b.classList.toggle('on',j===i))
+}
+$('home').onclick=()=>jump(5)
+$('map').onclick=()=>{switchMode(true);rig.position.set(0,0,0);dist=660;yaw=0;pitch=-1.28;$('kind').textContent='PERUGIA / 0,353 KM²';$('title').textContent='Game Track';$('help').textContent='Scegli un numero per scendere in strada. Grigio = edifici senza rilievo di dettaglio.'}
+function size(){if(vr)return;r.setSize(innerWidth,innerHeight);eye.aspect=innerWidth/innerHeight;eye.fov=Math.max(65,Math.min(96,65/eye.aspect));eye.updateProjectionMatrix()}
+window.onresize=size;size()
+const canvas=r.domElement,ray=new T.Raycaster()
+canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY,0];canvas.setPointerCapture(e.pointerId)}
+canvas.onpointermove=e=>{if(!drag)return;let dx=e.clientX-drag[0],dy=e.clientY-drag[1];drag=[e.clientX,e.clientY,drag[2]+Math.abs(dx)+Math.abs(dy)];yaw-=dx*.004;pitch=Math.max(air?-1.55:-1.38,Math.min(air?-.25:1.41,pitch+dy*.004))}
+canvas.onpointerup=e=>{if(air&&drag&&drag[2]<8){ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),eye);let hit=ray.intersectObjects(marks)[0];if(hit)jump(hit.object.userData.i)}drag=null}
+canvas.onpointercancel=()=>drag=null
+canvas.onwheel=e=>{if(air)dist=T.MathUtils.clamp(dist+e.deltaY*.38,85,900)}
+for(const el of document.querySelectorAll('[data-key]')){
+ el.style.touchAction='none';el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);keys.add(el.dataset.key)};el.onlostpointercapture=el.onpointercancel=el.onpointerup=()=>keys.delete(el.dataset.key)
+}
+const key=e=>({arrowup:'w',arrowdown:'s',arrowleft:'a',arrowright:'d'})[e.key.toLowerCase()]||e.key.toLowerCase()
+window.onkeydown=e=>keys.add(key(e));window.onkeyup=e=>keys.delete(key(e));window.onblur=()=>keys.clear()
+function move(dx,dz){let p=rig.position;if(free(p.x+dx,p.z))p.x+=dx;if(free(p.x,p.z+dz))p.z+=dz}
+const hands=[0,1].map(i=>{let hand=r.xr.getController(i);rig.add(hand);hand.addEventListener('select',()=>{if(vr)jump((cur+1)%6)});return hand})
+$('vr').onclick=async()=>{
+ if(!navigator.xr)return notice('Serve un visore con browser WebXR. Puoi esplorare la città con i controlli a schermo.')
+ try{
+ let session=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor']})
+ session.addEventListener('end',()=>{vr=false;size();jump(cur)})
+ vr=true;jump(cur);await r.xr.setSession(session)
+ }catch{vr=false;notice('Sessione VR non disponibile. Prova il browser del visore con WebXR.')}}
+function frame(){
+ if(air){eye.position.set(0,0,dist).applyEuler(new T.Euler(pitch,yaw,0,'YXZ'));eye.lookAt(0,0,0);marks.forEach(o=>o.scale.setScalar(dist*(innerWidth<620?.070:.060)))}
+ else{eye.position.set(0,vr?0:1.62,0);eye.rotation.set(vr?0:pitch,0,0)}
+ rig.rotation.y=air?0:yaw
+}
+let last=0
+jump(5);msg.hidden=true
+r.setAnimationLoop(t=>{
+ let dt=Math.min(.07,(t-last)*.001);last=t
+ yaw+=((+keys.has('q'))-keys.has('e'))*dt*1.42
+ let f=Number(keys.has('w'))-keys.has('s'),a=Number(keys.has('d'))-keys.has('a'),dir=yaw
+ if(vr){
+  for(const src of r.xr.getSession()?.inputSources||[]){const ax=src.gamepad?.axes;if(ax?.length>=4&&src.handedness==='left'){if(Math.abs(ax[3])>.2)f=-ax[3];if(Math.abs(ax[2])>.2)a=ax[2]}}
+  let v=new T.Vector3();r.xr.getCamera().getWorldDirection(v);dir=Math.atan2(-v.x,-v.z)
+ }
+ if(air){dist=T.MathUtils.clamp(dist-f*dt*160,85,900);yaw-=a*dt}
+ else{const k=(vr?1.35:3.3)*dt/Math.max(1,Math.hypot(a,f));move((a*Math.cos(dir)-f*Math.sin(dir))*k,(-f*Math.cos(dir)-a*Math.sin(dir))*k)}
+ frame();r.render(s,eye)
+})
+}
+start().catch(e=>{msg.textContent='Caricamento interrotto · '+e.message;console.error(e)})
+</script>
