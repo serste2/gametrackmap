@@ -119,11 +119,11 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
  async function track(a,input,bytes,Controller){
    if(a!==sess)return;
    const width=input.videoWidth||input.width,height=input.videoHeight||input.height;
-   input.width=width;input.height=height;
+   if(!a.photo){input.width=width;input.height=height}
    const observe=recognition();
    const ctrl=a.controller=new Controller({inputWidth:width,inputHeight:height,warmupTolerance:2,missTolerance:0,maxTrack:1,
      onUpdate:event=>{
-      if(sess!==a||a.found||document.hidden||video.paused)return;
+      if(sess!==a||a.found||document.hidden||(!a.photo&&video.paused))return;
       const view=observe(event);
       if(!view)return;
       a.found=true;
@@ -137,6 +137,9 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
    if(metadata.dimensions.length!==views.length)throw Error('Target set');
    view();await ctrl.dummyRun(input);if(sess!==a)return;
    clearTimeout(a.timer);a.timer=setTimeout(()=>{note(a,'help');a.timer=setTimeout(()=>fail(a,'unmatched'),60000)},12000);
+   if(a.photo){
+    clearTimeout(a.timer);a.timer=setTimeout(()=>fail(a,'unmatched'),15000)
+   }
    ctrl.worker.onerror=()=>fail(a,'unsupported');
    note(a,'seek');ctrl.processVideo(input)
  }
@@ -196,5 +199,26 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
   if(e.key==='Enter'||e.key===' '){e.preventDefault();if(permit&&show&&anchor.visible)onPick('reporter')}
   if(e.key==='ArrowRight')aim+=.3;if(e.key==='ArrowLeft')aim-=.3
  };
- return {start,stop,lock,display,get matched(){return permit},room,flags,loadModel,webgl:!!renderer,turn(){aim+=Math.PI/2},front(){aim=0},get live(){return !!sess},get visible(){return anchor.visible}}
+ async function photo(file){
+   if(room.active||!file)return;
+   lock();
+   if(!renderer){onStatus('unsupported');return}
+   const a=sess={photo:true};
+   note(a,'access');
+   const url=URL.createObjectURL(file);
+   a.timer=setTimeout(()=>fail(a,'timeout'),30000);
+   try{
+    const img=new Image();img.src=url;await img.decode();
+    if(sess!==a)return;
+    const input=document.createElement('canvas'),scale=Math.min(1,960/Math.max(img.naturalWidth,img.naturalHeight));
+    input.width=Math.max(1,Math.round(img.naturalWidth*scale));
+    input.height=Math.max(1,Math.round(img.naturalHeight*scale));
+    input.getContext('2d').drawImage(img,0,0,input.width,input.height);
+    note(a,'loading');
+    const [mod,r]=await Promise.all([import('./lib/mindar-image.prod.js'),fetch('./targets.mind?v=6')]);
+    if(!r.ok)throw Error('Target');
+    await track(a,input,await r.arrayBuffer(),mod.Controller);
+   }catch{fail(a,'unmatched')}finally{URL.revokeObjectURL(url)}
+ }
+ return {photo,start,stop,lock,display,get matched(){return permit},room,flags,loadModel,webgl:!!renderer,turn(){aim+=Math.PI/2},front(){aim=0},get live(){return !!sess},get visible(){return anchor.visible}}
 }
