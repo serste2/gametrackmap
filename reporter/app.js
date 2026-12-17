@@ -2,10 +2,9 @@ import {newsWire} from './coverage.js?v=9';
 import {dossiers} from './dispatches.js?v=5';
 import {speechTrack} from './voice.js?v=11';
 import {profile,custom,triggers as views,interview} from './profiles.js?v=15';
-import {buildScene} from './stage.js?v=23';
+import {buildScene} from './stage.js?v=24';
 import {newsroom} from './desk.js?v=19';
 import {roll2027} from './election.js?v=5';
-const testB0=new URLSearchParams(location.search).get('semantic')==='1';
 const lab=new URLSearchParams(location.search).get('room')==='1';
 const $=s=>document.getElementById(s);
 const svg=k=>'<svg aria-hidden="true"><use href="#'+k+'"/></svg>';
@@ -21,7 +20,6 @@ function thumbnails(){
 }
 const text=(it,en)=>lang==='en'?en:it;
 const copy={
- furniture:['Possibile mobile. Inquadra il pavimento accanto.','Possible furniture. Aim at the floor beside it.'],
  survey:['Da fermo, inquadra lentamente i lati, i mobili e il pavimento. Poi tocca un punto libero.','Stand still. Slowly scan both sides, furniture and the floor. Tap a clear spot.'],
  limitedRoom:['Solo piano rilevato. Inquadra anche le pareti. Se non cambia, esci e usa la camera schermata.','Floor only. Scan nearby walls. If unchanged, exit and use the masked camera.'],
  noRange:['Profondità assente. Vista coperta. Riinquadra la stanza o esci.','Depth unavailable. View covered. Rescan the room or exit.'],
@@ -259,10 +257,6 @@ function render(speak=true){
   if(lab||masked){
    title='<h2>'+text('Prova nel tuo ambiente','Try your space')+'</h2>';
    txt=text('Inquadra il pavimento e tocca un punto libero da 80 cm in poi. Conferma il cerchio verde. Per vedere Ajibola intero (1,80 m), prova a circa 2 m. Le sagome sfumate sono sperimentali e possono mancare persone o veicoli. Il video filtrato è solo un’anteprima.','In AR, scan your surroundings while standing still. Tap a clear floor spot at least 80 cm away. Confirm the green ring and tilt up to see his face. Ajibola is 1.80 m tall in AR. Experimental blur may miss people or vehicles. Filtered video is a preview only.');
-   if(testB0){
-    title='<h2>SegFormer B0</h2>';
-    txt=text('Test di valutazione · Analisi locale della camera. Inquadra prima il pavimento, poi i mobili. Conferma il cerchio verde. Se B0 non è disponibile in AR, prova il video filtrato.','Evaluation · On-device camera analysis. Scan the floor, then the furniture. Confirm the green ring. If B0 is unavailable in AR, try filtered video.')
-   }
    items=(floorAvailable?protectedAR+(masked?'':action('floor',text('AR · camera normale','AR · regular camera'),'pin')):'')+liveOption+flat;
   }else if(floorAvailable)items=protectedAR+action('floor',text('AR senza filtro','Unfiltered AR'),'pin')+flat;
  }else if(screen==='error'){
@@ -521,7 +515,7 @@ if(lab){
  const status=document.createElement('div');status.hidden=true;status.style.cssText='position:absolute;top:calc(68px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);white-space:nowrap;pointer-events:none;color:white;background:#102f33dd;border-radius:12px;padding:4px 9px;font:12px system-ui';
  $('roomUI').append(status);
  setInterval(()=>{
-  status.hidden=testB0||!app.room.active||app.room.placed||roomState==='ready';
+  status.hidden=!app.room.active||app.room.placed||roomState==='ready';
   if(status.hidden)return;
   const [points,walls,meshes]=app.room.survey;
   status.textContent=points||walls||meshes?text(points+' campioni · '+walls+' piani verticali · '+meshes+' mesh',points+' samples · '+walls+' vertical planes · '+meshes+' meshes'):text('Cerco superfici e volumi','Looking for surfaces and volumes')

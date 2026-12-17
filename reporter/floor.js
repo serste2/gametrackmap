@@ -1,5 +1,4 @@
-import {semantic,evaluation} from './semantic.js?v=23';
-import {cameraBlur} from './xr-blur.js?v=23';
+import {cameraBlur} from './xr-blur.js?v=24';
 import {heading,wrap} from './light.js?v=16';
 import {profile} from './profiles.js?v=15';
 import * as T from './lib/three.js';
@@ -79,7 +78,7 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
  }
  function finish(s,reason){
   if(current!==s)return;
-  if(s.privateView)document.getElementById('roomUI').style.removeProperty('background');s.analysis?.dispose();s.blur?.dispose();lighting.listen(false);release(s);s.space?.dispose();current=null;
+  if(s.privateView)document.getElementById('roomUI').style.removeProperty('background');s.blur?.dispose();lighting.listen(false);release(s);s.space?.dispose();current=null;
   try{s.source?.cancel()}catch{}
   s.base?.removeEventListener('reset',s.rebase);
   if(xr){xr.setAnimationLoop(null);xr.enabled=false}
@@ -88,7 +87,7 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
  }
  function relocate(){
   const s=current;if(!s?.source)return;
-  release(s);s.axis=null;s.look=null;s.analysis?.reset();s.space.memory.reset();s.start=performance.now();tell(s,s.free?'survey':'levelView')
+  release(s);s.axis=null;s.look=null;s.space.memory.reset();s.start=performance.now();tell(s,s.free?'survey':'levelView')
  }
  function confirm(){
   const s=current;
@@ -140,11 +139,6 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
      ((s.floorY!=null&&y>s.floorY+.14)||(s.floorY==null&&eye.y-y<1.02))){
     reason='lower';continue
    }
-   // An independent floor reference wins over semantic uncertainty.
-   if(floor===null&&s.analysis?.furniture(point.set(m[12],y,m[14]))&&
-      (s.floorY==null||y>s.floorY+.06)){
-    reason='furniture';continue
-   }
    const score=floor===null?y:Math.abs(y-floor);
    if(score<best){best=score;hit=candidate;matrix=m}
   }
@@ -179,7 +173,6 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
    s.view=null;cover(true);root.visible=false;s.space.capture(frame,null,s.base);invalid(s,'relocalize');return
   }
   eye.copy(pose.transform.position);
-  if(!s.privateView)s.analysis?.sample(null,pose.views[0]);
   s.space.capture(frame,pose,s.base);
   if(s.privateView&&s.space.mode!=='depth'){
    s.confirm=false;s.since=null;s.view=null;
@@ -268,7 +261,7 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
   try{
    // Keep requestSession directly on the user gesture after the card scanner exits.
    const session=s.session=await navigator.xr.requestSession('immersive-ar',{
-    requiredFeatures:['hit-test','dom-overlay',...(privateView?['depth-sensing','camera-access']:[])],optionalFeatures:['anchors','mesh-detection','local-floor','plane-detection',...(privateView?[]:['depth-sensing',...(evaluation()?['camera-access']:[])])],
+    requiredFeatures:['hit-test','dom-overlay',...(privateView?['depth-sensing','camera-access']:[])],optionalFeatures:['anchors','mesh-detection','local-floor','plane-detection',...(privateView?[]:['depth-sensing'])],
     depthSensing:{usagePreference:['cpu-optimized'],dataFormatPreference:['luminance-alpha','float32'],depthTypeRequest:['smooth','raw'],matchDepthView:true},
     domOverlay:{root:overlay}
    });
@@ -278,8 +271,7 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
    xr.enabled=true;xr.setReferenceSpaceType('local');
    await xr.setSession(session);
    if(current!==s)return;
-   if(evaluation())s.analysis=semantic(overlay,renderer,session,privateView);
-   if(privateView)s.blur=cameraBlur(scene,session,renderer,s.analysis);
+   if(privateView)s.blur=cameraBlur(scene,session,renderer);
    s.base=xr.getReferenceSpace();
    s.space=surroundings(scene,session,renderer.capabilities?.isWebGL2,privateView);
    // Prefer an independently reported floor height when the runtime has one.
@@ -288,7 +280,7 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
     if(current!==s)return;
     s.floorY=null;
     if(!s.placed){relocate();return}
-    s.analysis?.reset();s.space.memory.reset();
+    s.space.memory.reset();
     if(e?.transform?.inverse?.matrix){
      const delta=new T.Matrix4().fromArray(e.transform.inverse.matrix);
      root.position.applyMatrix4(delta);
