@@ -2,7 +2,7 @@ import {cameraBlur} from './xr-blur.js?v=19';
 import {heading,wrap} from './light.js?v=16';
 import {profile} from './profiles.js?v=15';
 import * as T from './lib/three.js';
-import {surroundings} from './surroundings.js?v=20';
+import {surroundings} from './surroundings.js?v=21';
 
 // The 3D preview fits the model into a studio frame. WebXR world units are metres.
 export const LIFE_HEIGHT=profile.height, STUDIO_HEIGHT=1.94;
@@ -71,7 +71,7 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
  }
  function release(s){
   s.rayId=(s.rayId||0)+1;s.tapSource?.cancel();s.tapSource=null;s.pending=false;
-  s.generation++;s.collision=null;s.nextCheck=0;
+  s.generation++;s.fade=0;s.touch=false;s.nextCheck=0;s.lost=false;
   try{s.anchor?.delete()}catch{}
   s.anchor=null;s.placed=false;s.confirm=false;s.ready=false;s.since=null;s.lastHit=null;
   root.visible=mark.g.visible=shade.visible=false;turntable.rotation.y=0;s.direction=null;
@@ -180,12 +180,12 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
    }
   }
   if(s.placed){
-   let tracked=true;
+   let tracked=!s.lost;
    if(s.anchor){
     let ap;
     try{ap=frame.getPose(s.anchor.anchorSpace,s.base)}catch{}
     if(ap&&!ap.emulatedPosition){
-     const p=ap.transform.position,d=root.position.distanceTo(p);
+     tracked=true;s.lost=false;const p=ap.transform.position,d=root.position.distanceTo(p);
      if(!s.free||d>.12)root.position.copy(p);
      else if(d>.009)root.position.lerp(p,1-Math.exp(-Math.max(0,t-s.last)*.009))
     }
@@ -209,28 +209,14 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
     const toward=bearing-facing;
     const glance=Math.sin(toward)*Math.max(0,Math.cos(toward*.5)**2);
     update(t,dt,glance,space);
-    // Pause rendering on contact. Ignore brief dropouts and ask for a
-    // fresh floor anchor if a real object stays inside the pose.
+    // Contact changes appearance only. Never release or relocate the anchor here.
     if(t>=(s.nextCheck||0)){
-     s.nextCheck=t+100;
-     if(s.space.blocked(root.position,body,player)){
-      s.collision??=t;s.clearAt=null
-     }else if(s.collision!=null){
-      s.clearAt??=t;
-      if(t-s.clearAt>=200)s.collision=null
-     }
+     s.nextCheck=t+90;
+     s.touch=s.space.blocked(root.position,body,player)
     }
-    if(s.collision!=null){
-     if(s.space.mode!=='depth')root.visible=false;
-     if(s.free&&t-s.collision>550&&s.clearAt==null){
-      root.visible=false;tell(s,'occupied')
-     }
-     if(t-s.collision>(s.free?4000:900)&&s.clearAt==null){
-      release(s);s.start=t;tell(s,'occupied');s.last=t;
-      renderer.render(scene,camera);return
-     }
-    }else tell(s,'placed');
-    if(root.visible)s.space.glass.update(body);
+    s.fade=(s.fade||0)+((s.touch?1:0)-(s.fade||0))*(1-Math.exp(-dt*(s.touch?16:4.6)));
+    tell(s,'placed');
+    s.space.glass.update(body,s.fade);
     const offset=body.position.x*LIFE_HEIGHT/STUDIO_HEIGHT;
     shade.position.set(offset*Math.cos(turntable.rotation.y),.003,-.06-offset*Math.sin(turntable.rotation.y));
     shade.rotation.z=turntable.rotation.y
@@ -280,7 +266,16 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
    s.space=surroundings(scene,session,renderer.capabilities?.isWebGL2,privateView);
    // Prefer an independently reported floor height when the runtime has one.
    session.requestReferenceSpace('local-floor').then(space=>{if(current===s)s.floor=space}).catch(()=>{});
-   s.rebase=()=>{if(current===s)relocate()};
+   s.rebase=e=>{
+    if(current!==s)return;
+    if(!s.placed){relocate();return}
+    s.space.memory.reset();
+    if(e?.transform?.inverse?.matrix){
+     const delta=new T.Matrix4().fromArray(e.transform.inverse.matrix);
+     root.position.applyMatrix4(delta);
+     root.rotation.y+=Math.atan2(delta.elements[8],delta.elements[10])
+    }else s.lost=true
+   };
    s.base.addEventListener('reset',s.rebase);
    const viewer=await session.requestReferenceSpace('viewer');
    const source=await session.requestHitTestSource({space:viewer,entityTypes:['plane']});

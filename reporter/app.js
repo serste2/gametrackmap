@@ -2,7 +2,7 @@ import {newsWire} from './coverage.js?v=9';
 import {dossiers} from './dispatches.js?v=5';
 import {speechTrack} from './voice.js?v=11';
 import {profile,custom,triggers as views,interview} from './profiles.js?v=15';
-import {buildScene} from './stage.js?v=20';
+import {buildScene} from './stage.js?v=21';
 import {newsroom} from './desk.js?v=19';
 import {roll2027} from './election.js?v=5';
 const lab=new URLSearchParams(location.search).get('room')==='1';

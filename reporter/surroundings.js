@@ -1,5 +1,5 @@
 import {roomMap,veil} from './room-map.js?v=19';
-import {contact} from './contact.js?v=15';
+import {contact} from './contact.js?v=21';
 import {profile} from './profiles.js?v=15';
 import * as T from './lib/three.js';
 

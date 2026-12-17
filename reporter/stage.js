@@ -1,14 +1,14 @@
 import {protect} from './privacy.js?v=19';
 import {daylight} from './light.js?v=16';
-import {contact} from './contact.js?v=15';
-import {depthLayer} from './surroundings.js?v=20';
+import {contact} from './contact.js?v=21';
+import {depthLayer} from './surroundings.js?v=21';
 import {profile,triggers} from './profiles.js?v=15';
 import {piazza} from './piazza.js';
 import {canyon} from './canyon.js?v=9';
 import {recognition} from './references.js?v=15';
 import * as T from './lib/three.js';
 import {actor} from './actor.js?v=9';
-import {floorRoom} from './floor.js?v=20';
+import {floorRoom} from './floor.js?v=21';
 import {choreography,animateCard} from './motion.js?v=11';
 const $=s=>document.getElementById(s);
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
