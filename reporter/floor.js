@@ -1,7 +1,7 @@
 import {heading,wrap} from './light.js?v=16';
 import {profile} from './profiles.js?v=15';
 import * as T from './lib/three.js';
-import {surroundings} from './surroundings.js?v=15';
+import {surroundings} from './surroundings.js?v=18';
 
 // The 3D preview fits the model into a studio frame. WebXR world units are metres.
 export const LIFE_HEIGHT=profile.height, STUDIO_HEIGHT=1.94;
@@ -58,6 +58,7 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
   s.message=code;s.distance=distance;onRoom(code,distance)
  }
  function release(s){
+  s.rayId=(s.rayId||0)+1;s.tapSource?.cancel();s.tapSource=null;s.pending=false;
   s.generation++;s.collision=null;s.nextCheck=0;
   try{s.anchor?.delete()}catch{}
   s.anchor=null;s.placed=false;s.confirm=false;s.ready=false;s.since=null;s.lastHit=null;
@@ -65,7 +66,7 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
  }
  function finish(s,reason){
   if(current!==s)return;
-  lighting.listen(false);release(s);s.space?.dispose();current=null;
+  if(s.privateView)document.getElementById('roomUI').style.removeProperty('background');lighting.listen(false);release(s);s.space?.dispose();current=null;
   try{s.source?.cancel()}catch{}
   s.base?.removeEventListener('reset',s.rebase);
   if(xr){xr.setAnimationLoop(null);xr.enabled=false}
@@ -74,7 +75,7 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
  }
  function relocate(){
   const s=current;if(!s?.source)return;
-  release(s);s.axis=null;s.look=null;s.start=performance.now();tell(s,'levelView')
+  release(s);s.axis=null;s.look=null;s.space.memory.reset();s.start=performance.now();tell(s,s.free?'survey':'levelView')
  }
  function confirm(){
   const s=current;
@@ -89,7 +90,7 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
   root.position.copy(at);turntable.rotation.y=0;
   root.rotation.set(0,Math.atan2(eye.x-at.x,eye.z-at.z),0);
   root.visible=shade.visible=true;mark.g.visible=false;
-  s.placed=true;s.clearAt=null;s.nextCheck=0;s.confirm=false;s.ready=false;
+  s.tapSource?.cancel();s.tapSource=null;s.placed=true;s.clearAt=null;s.nextCheck=0;s.confirm=false;s.ready=false;
   const token=++s.generation;
   // Create the native anchor on the active XR frame. Without anchors the local
   // world pose stays fixed until a space reset or an explicit reposition.
@@ -109,7 +110,7 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
  function probe(s,t,frame){
   let hit,pose;
   try{
-   hit=frame.getHitTestResults(s.source)[0];
+   hit=frame.getHitTestResults(s.tapSource||s.source)[0];
    pose=hit?.getPose(s.base);
   }catch{}
   if(!pose){invalid(s,t-s.start>8500?'helpFloor':'search');return}
@@ -124,7 +125,7 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
   }
   point.set(matrix[12],matrix[13],matrix[14]);
   const deviation=wrap(Math.atan2(point.x-eye.x,eye.z-point.z)-s.axis);
-  if(Math.abs(deviation)>.16){invalid(s,deviation>0?'backLeft':'backRight');return}
+  if(!s.free&&Math.abs(deviation)>.16){invalid(s,deviation>0?'backLeft':'backRight');return}
   const issue=s.space.check(point,Math.atan2(eye.x-point.x,eye.z-point.z));
   if(issue){invalid(s,issue);return}
   const pos=mark.g.position;
@@ -142,12 +143,18 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
  function draw(s,t,frame){
   if(current!==s||!frame||!s.source)return;
   s.space.glass.update(null);
+  const cover=on=>{if(s.privateView)document.getElementById('roomUI').style.background=on?'#102f33':'transparent'};
   const pose=frame.getViewerPose(s.base);
   if(!pose||pose.emulatedPosition){
-   root.visible=false;s.space.capture(frame,null,s.base);invalid(s,'relocalize');return
+   s.view=null;cover(true);root.visible=false;s.space.capture(frame,null,s.base);invalid(s,'relocalize');return
   }
   eye.copy(pose.transform.position);
   s.space.capture(frame,pose,s.base);
+  if(s.privateView&&s.space.mode!=='depth'){
+   s.confirm=false;s.since=null;s.view=null;
+   cover(true);root.visible=mark.g.visible=false;s.ready=false;
+   tell(s,'noRange');renderer.render(scene,camera);return
+  }
   if(s.placed){
    let tracked=true;
    if(s.anchor){
@@ -199,38 +206,46 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
    }
   }else{
    s.look=heading(pose.transform.matrix);
-   if(s.axis==null)invalid(s,s.look==null?'levelView':'frameScene');
+   if(s.free){
+    const v=pose.views[0];s.view=v?{inv:new T.Matrix4().fromArray(v.projectionMatrix).invert(),world:new T.Matrix4().fromArray(v.transform.matrix)}:null;
+    if(s.pending)invalid(s,'steady');
+    else if(t-s.start<1500||!s.space.detailed)invalid(s,t-s.start>6500?'limitedRoom':'survey');
+    else probe(s,t,frame)
+   }
+   else if(s.axis==null)invalid(s,s.look==null?'levelView':'frameScene');
    else if(s.look==null)invalid(s,'levelView');
    else if(Math.abs(wrap(s.look-s.axis))>.16)invalid(s,wrap(s.look-s.axis)>0?'backLeft':'backRight');
    else if(pose.transform.matrix[9]<.12)invalid(s,'lowerAim');
    else probe(s,t,frame)
   }
   s.last=t;
-  renderer.render(scene,camera)
+  renderer.render(scene,camera);cover(false)
  }
- async function start(){
+ async function start(free=false,privateView=false){
   if(current)return;
   if(!xr||!globalThis.isSecureContext||!navigator.xr?.requestSession){onRoom('noXR');return}
   const overlay=document.getElementById('roomUI');
-  const s=current={generation:0,last:0,since:null};
+  const s=current={free,privateView,generation:0,last:0,since:null};
   root.visible=false;player.ring.visible=player.shadow.visible=false;
   root.position.set(0,0,0);root.rotation.set(0,0,0);
   turntable.rotation.set(0,0,0);turntable.scale.setScalar(LIFE_HEIGHT/STUDIO_HEIGHT);
+  if(privateView)overlay.style.background='#102f33';
   lighting.listen(true);tell(s,'opening');
   try{
    // Keep requestSession directly on the user gesture after the card scanner exits.
    const session=s.session=await navigator.xr.requestSession('immersive-ar',{
-    requiredFeatures:['hit-test','dom-overlay'],optionalFeatures:['anchors','mesh-detection','local-floor','plane-detection','depth-sensing'],
+    requiredFeatures:['hit-test','dom-overlay',...(privateView?['depth-sensing']:[])],optionalFeatures:['anchors','mesh-detection','local-floor','plane-detection',...(privateView?[]:['depth-sensing'])],
     depthSensing:{usagePreference:['cpu-optimized'],dataFormatPreference:['luminance-alpha','float32'],depthTypeRequest:['smooth','raw'],matchDepthView:true},
     domOverlay:{root:overlay}
    });
    if(current!==s){await session.end();return}
+   if(privateView&&(session.environmentBlendMode==='additive'||!renderer.capabilities?.isWebGL2||session.depthUsage!=='cpu-optimized')){s.reason='depthMissing';await session.end();finish(s,s.reason);return}
    session.addEventListener('end',()=>queueMicrotask(()=>finish(s,s.reason)),{once:true});
    xr.enabled=true;xr.setReferenceSpaceType('local');
    await xr.setSession(session);
    if(current!==s)return;
    s.base=xr.getReferenceSpace();
-   s.space=surroundings(scene,session,renderer.capabilities?.isWebGL2);
+   s.space=surroundings(scene,session,renderer.capabilities?.isWebGL2,privateView);
    // Prefer an independently reported floor height when the runtime has one.
    session.requestReferenceSpace('local-floor').then(space=>{if(current===s)s.floor=space}).catch(()=>{});
    s.rebase=()=>{if(current===s)relocate()};
@@ -244,7 +259,7 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
    tell(s,'levelView')
   }catch(e){
    if(current!==s)return;
-   s.reason=['SecurityError','NotAllowedError'].includes(e.name)?'xrDenied':e.name==='NotSupportedError'?'noXR':'xrFailed';
+   s.reason=privateView&&e.name==='NotSupportedError'?'depthMissing':['SecurityError','NotAllowedError'].includes(e.name)?'xrDenied':e.name==='NotSupportedError'?'noXR':'xrFailed';
    try{await s.session?.end()}catch{}
    finish(s,s.reason)
   }
@@ -256,7 +271,23 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
  }
  function tap(x,y,w,h){
   const s=current;
-  if(!s?.placed){if(s?.axis!=null)confirm();return}
+  if(!s?.placed){
+   if(!s?.free){if(s?.axis!=null)confirm();return}
+   if(!s.view||!s.space.detailed||s.pending||!w||!h||s.message==='survey')return;
+   if(!s.tapSource&&s.ready&&Math.hypot(x-w/2,y-h/2)<34){confirm();return}
+   if(!globalThis.XRRay){tell(s,'centerOnly');return}
+   const d=new T.Vector3(x/w*2-1,1-y/h*2,.5).applyMatrix4(s.view.inv).transformDirection(s.view.world);
+   if(d.y>-.08){tell(s,'lower');return}
+   const origin=new T.Vector3().setFromMatrixPosition(s.view.world);
+   s.tapSource?.cancel();s.tapSource=null;s.pending=true;s.rayId=(s.rayId||0)+1;
+   const token=s.rayId;
+   invalid(s,'steady');
+   Promise.resolve().then(()=>s.session.requestHitTestSource({space:s.base,entityTypes:['plane'],
+    offsetRay:new XRRay({x:origin.x,y:origin.y,z:origin.z,w:1},{x:d.x,y:d.y,z:d.z,w:0})})).then(src=>{
+     if(s!==current||token!==s.rayId||s.placed){src.cancel();return}
+     s.tapSource=src;s.pending=false;s.start=performance.now()-1600
+   }).catch(()=>{if(s===current&&token===s.rayId){s.pending=false;tell(s,'centerOnly')}});return
+  }
   if(!root.visible||!w||!h)return;
   // DOM overlay coordinates and the single Android XR view share a viewport.
   const view=xr.getCamera().cameras[0]||camera;
@@ -278,5 +309,5 @@ export function floorRoom({lighting,renderer,scene,root,turntable,player,update,
   return true
  }
  function resetDirection(){if(current)current.direction=null}
- return {start,end,confirm,get oriented(){return lighting.oriented},relocate,tap,aimAtRoom,resetDirection,get sensing(){return current?.space?.mode||"floor"},get active(){return !!current},get placed(){return !!current?.placed}}
+ return {start,end,confirm,get survey(){return current?.space?.survey||[0,0,0]},get oriented(){return lighting.oriented},relocate,tap,aimAtRoom,resetDirection,get sensing(){return current?.space?.mode||"floor"},get active(){return !!current},get placed(){return !!current?.placed}}
 }

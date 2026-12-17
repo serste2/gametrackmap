@@ -1,14 +1,14 @@
 import {protect} from './privacy.js?v=17';
 import {daylight} from './light.js?v=16';
 import {contact} from './contact.js?v=15';
-import {depthLayer} from './surroundings.js?v=15';
+import {depthLayer} from './surroundings.js?v=18';
 import {profile,triggers} from './profiles.js?v=15';
 import {piazza} from './piazza.js';
 import {canyon} from './canyon.js?v=9';
 import {recognition} from './references.js?v=15';
 import * as T from './lib/three.js';
 import {actor} from './actor.js?v=9';
-import {floorRoom} from './floor.js?v=16';
+import {floorRoom} from './floor.js?v=18';
 import {choreography,animateCard} from './motion.js?v=11';
 const $=s=>document.getElementById(s);
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -45,6 +45,25 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
   depth.sync({width:192,height:192,data:pixels.buffer,rawValueToMeters:1,normDepthBufferFromNormView:{matrix:new T.Matrix4().elements}},
    {projectionMatrix:camera.projectionMatrix.elements,transform:{inverse:{matrix:camera.matrixWorldInverse.elements}}},'float32');
   glass.update(body)
+ }
+ let feed=null,manualPoint=null;
+ function closeFeed(){
+  if(!feed)return;
+  feed.stream?.getTracks().forEach(t=>t.stop());feed.v.pause();feed.v.srcObject=null;
+  feed.undo?.();feed.v.remove();feed=null;manualPoint=null;$('light').style.removeProperty('visibility')
+ }
+ async function liveCamera(){
+  closeFeed();const v=document.createElement('video');v.muted=true;v.playsInline=true;
+  v.style.cssText='display:none';canvas.before(v);
+  const a=feed={v};
+  const failed=()=>{if(feed!==a)return;closeFeed();onStatus('maskFailed')};
+  try{
+   $('light').style.visibility='hidden';
+   a.undo=protect(v,failed);
+   const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:640},height:{ideal:480}},audio:false});
+   if(feed!==a){stream.getTracks().forEach(t=>t.stop());return}
+   a.stream=stream;v.srcObject=stream;stream.getVideoTracks()[0].addEventListener('ended',failed);await v.play()
+  }catch{failed()}
  }
  function display(visible){
    if(!visible)stopDemo();
@@ -120,7 +139,11 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
    camera.position.set(cx,1.52,dist);camera.lookAt(cx,1.52,0);
    camera.setViewOffset(w,h,0,h*(1.52/(dist*2*Math.tan(camera.fov*Math.PI/360))-.367),w,h);
    player.ring.visible=player.shadow.visible=false;
-   paving.draw(camera,body);
+   if(!feed)paving.draw(camera,body);
+   else if(manualPoint){
+    const scale=dist*2*Math.tan(camera.fov*Math.PI/360);
+    camera.setViewOffset(w,h,(.5-manualPoint.x)*w,h*(1.52/scale+.5-manualPoint.y),w,h)
+   }
    if(demo)simulate(now,dist);
    if(renderer)renderer.render(scene,camera);else if(soft){soft(scene,camera,w,h);weather.paint(canvas,camera)}
  }
@@ -130,7 +153,7 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
    turntable.scale.setScalar(1);turntable.rotation.set(0,rot,0);view()
  }
  function stop(){
-   stopDemo();
+   closeFeed();stopDemo();
    let a=sess;sess=null;
    if(a){clearTimeout(a.timer);a.stream?.getTracks().forEach(x=>x.stop());
     if(a.controller){
@@ -223,6 +246,7 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
  function pick(x,y){
   if(!permit||!show||!anchor.visible||room.active)return;
   const r=canvas.getBoundingClientRect();
+  if(feed&&!manualPoint){manualPoint={x:Math.min(.78,Math.max(.22,(x-r.left)/r.width)),y:Math.min(.98,Math.max(.8,(y-r.top)/r.height))};return}
   onPick(hitPart(camera,x-r.left,y-r.top,w,h)||'reporter')
  }
  canvas.onpointerdown=e=>{if(!show||!permit||!anchor.visible)return;drag={x:e.clientX,y:e.clientY,a:aim,id:e.pointerId};canvas.setPointerCapture(e.pointerId)};
@@ -254,5 +278,5 @@ export function buildScene(onPick,onStatus,onRoom=()=>{}){
     await track(a,input,await r.arrayBuffer(),mod.Controller);
    }catch{fail(a,'unmatched')}finally{URL.revokeObjectURL(url)}
  }
- return {preview,canPreview:!!renderer?.capabilities.isWebGL2,photo,start,stop,lock,display,get matched(){return permit},room,flags,loadModel,webgl:!!renderer,turn(){aim+=Math.PI/2},front(){aim=0},get live(){return !!sess},get visible(){return anchor.visible}}
+ return {testRoom(){if(new URLSearchParams(location.search).get("room")==="1")permit=triggers[0]},liveCamera,closeFeed,get cameraLive(){return !!feed},moveCamera(){manualPoint=null},preview,canPreview:!!renderer?.capabilities.isWebGL2,photo,start,stop,lock,display,get matched(){return permit},room,flags,loadModel,webgl:!!renderer,turn(){aim+=Math.PI/2},front(){aim=0},get live(){return !!sess},get visible(){return anchor.visible}}
 }

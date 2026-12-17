@@ -2,9 +2,10 @@ import {newsWire} from './coverage.js?v=9';
 import {dossiers} from './dispatches.js?v=5';
 import {speechTrack} from './voice.js?v=11';
 import {profile,custom,triggers as views,interview} from './profiles.js?v=15';
-import {buildScene} from './stage.js?v=17';
+import {buildScene} from './stage.js?v=18';
 import {newsroom} from './desk.js?v=9';
 import {roll2027} from './election.js?v=5';
+const lab=new URLSearchParams(location.search).get('room')==='1';
 const $=s=>document.getElementById(s);
 const svg=k=>'<svg aria-hidden="true"><use href="#'+k+'"/></svg>';
 let lang=new URL(location.href).searchParams.get('lang')==='en'?'en':'it',screen='home',state='',sound=!!window.speechSynthesis,spoken='',voiceId=0,toastId;
@@ -18,7 +19,12 @@ function thumbnails(){
  return '<div class="thumbnails">'+views.map((v,i)=>'<button data-go="reference'+i+'" aria-label="'+text('Ingrandisci','Enlarge')+' · '+viewName(v)+'"><img alt="" src="'+v.file+'"><span>'+viewName(v)+'</span></button>').join('')+'</div>'
 }
 const text=(it,en)=>lang==='en'?en:it;
-const copy={maskFailed:['Filtro non disponibile. Scansione fermata. Puoi usare la foto della cartolina.','Filter unavailable. Scan stopped. Choose a postcard image instead.'],enlarge:['Apri immagine','Open image'],models:['Modello','Model'],move:['Sposta','Move'],
+const copy={
+ survey:['Da fermo, inquadra lentamente i lati, i mobili e il pavimento. Poi tocca un punto libero.','Stand still. Slowly scan both sides, furniture and the floor. Tap a clear spot.'],
+ limitedRoom:['Solo piano rilevato. Inquadra anche le pareti. Se non cambia, esci e usa la camera schermata.','Floor only. Scan nearby walls. If unchanged, exit and use the masked camera.'],
+ noRange:['Profondità assente. Vista coperta. Riinquadra la stanza o esci.','Depth unavailable. View covered. Rescan the room or exit.'],
+ centerOnly:['Punta il centro del display al suolo.','Aim the centre of the screen at the floor.'],
+ depthMissing:['Questo browser non offre la profondità richiesta. Prova la camera schermata.','Required depth unavailable. Try the masked camera.'],maskFailed:['Filtro non disponibile. Scansione fermata. Puoi usare la foto della cartolina.','Filter unavailable. Scan stopped. Choose a postcard image instead.'],enlarge:['Apri immagine','Open image'],models:['Modello','Model'],move:['Sposta','Move'],
  frameScene:['Centra il portale o l’area sullo sfondo. In prova scegli un punto fisso.','Centre the doorway or site in the background. For testing, choose any fixed landmark.'],
  levelView:['Alza il telefono verso lo sfondo.','Raise the phone towards the background.'],
  lowerAim:['Ora abbassa il telefono verso il suolo senza girarti.','Now tilt down towards the ground without turning.'],
@@ -174,13 +180,15 @@ function roomLabels(){
  $('place').textContent=code==='frameScene'?text('Conferma sfondo','Confirm background'):text('Posiziona qui','Place here');
  $('floorTitle').textContent=ready?text('Punto a ','Spot at ')+fmt(range)+' m':text('Corso Matteotti · Prova AR','Corso Matteotti · AR test');
  $('floorMsg').textContent=code==='placed'?'':tr(ready&&app.room.sensing!=='floor'?app.room.sensing:code);
+ if(lab&&!placed)$('floorTitle').textContent=ready?text('Punto a ','Spot at ')+fmt(range)+' m':text('Scansione ambiente','Room scan');
+ if(ready&&lab)$('floorMsg').textContent=text('Tocca un altro punto o conferma.','Tap another spot or confirm.');
  if(ready)$('floorMsg').textContent+=' · '+(app.room.oriented?text('Luce orientata','Aligned lighting'):text('Luce simulata','Simulated lighting'));
  sheet(placed&&showSheet)
 }
 function roomStatus(code,distance=0){
  const previous=roomState;
  range=distance;
- if(['noXR','xrDenied','xrFailed','ended'].includes(code)){
+ if(['depthMissing','noXR','xrDenied','xrFailed','ended'].includes(code)){
   aligning=false;roomState='';$('roomUI').hidden=true;sheet(false);voiceStop();
   if(code==='ended'){state='';if(!app.matched)screen='home';else if(!playing())screen='prepare'}
   else {state=code;screen='error'}
@@ -197,10 +205,10 @@ function roomStatus(code,distance=0){
  if(!app.room.placed&&previous==='placed'){sheet(false);voiceStop()}
  roomLabels()
 }
-function openRoom(){
+function openRoom(privateView=false){
  if(!app.matched||app.room.active||app.live)return;
  if(!['home','prepare','error','scan'].includes(screen))resumable=screen;
- app.stop();app.room.start()
+ app.stop();app.room.start(lab,privateView)
 }
 function render(speak=true){
  if(!app.matched&&!['home','scan','error'].includes(screen))screen='home';
@@ -219,6 +227,8 @@ function render(speak=true){
  const choose=action('photo',text('Scegli una foto','Choose a photo'),'cube');
  const startAR=action('ar',text('Avvia la scansione','Start scanning'),'scan','primary');
  const enter=action('floor',text('Inquadra lo sfondo','Frame the background'),'pin','primary');
+ const protectedAR=action('depthRoom',text('AR · solo profondità','AR · depth only'),'pin','primary');
+ const liveOption=navigator.mediaDevices?.getUserMedia?action('videoRoom',text('Camera schermata · 3D','Masked camera · 3D'),'scan'):'';
  const flat=action('continue',text('Continua in 3D','Continue in 3D'),'cube');
  if(home){
   title='<h1>Field <span>Reporter</span></h1>';
@@ -229,8 +239,8 @@ function render(speak=true){
   }
   before=thumbnails();
   txt=text('Scansiona o seleziona una foto della cartolina, della veduta urbana o del grifone per incontrare il reporter in 3D.','Scan or select a picture of the postcard, streetscape or griffin to meet the reporter in 3D.');
-  items=(navigator.mediaDevices?.getUserMedia?startAR+action('mask',text('Scansione schermata + 3D','Masked scan + 3D'),'scan'):'')+choose+'<a class="action" href="../?lang='+lang+'">'+text('Mappa','Map')+'</a>';
-  after='<p class="note">'+text('Scansione schermata · mosaico locale e copertura di persone e veicoli rilevati. Possibili omissioni. Prosegue solo in 3D.','Masked scan · local mosaic with detected people and vehicles covered. May miss objects. Continues in 3D only.')+'</p>';
+  items=(navigator.mediaDevices?.getUserMedia?startAR+action('mask',text('Scansione schermata','Masked scan'),'scan'):'')+choose+'<a class="action" href="../?lang='+lang+'">'+text('Mappa','Map')+'</a>';
+  after='<p class="note">'+text('Scansione schermata · mosaico locale e copertura di persone e veicoli rilevati. Possibili omissioni. In AR scegli la vista di profondità.','Masked scan · local mosaic with detected people and vehicles covered. May miss objects. Choose depth view for AR.')+'</p>';
   after+='<p class="note">'+text('Su un solo dispositivo puoi usare uno screenshot dell’immagine. La foto resta sul dispositivo.','On one device, use a screenshot of the image. Your photo stays on this device.')+'</p>'
  }else if(scan){
   title='<h2>'+text('Trova il riferimento','Find the image')+'</h2>';
@@ -250,10 +260,16 @@ function render(speak=true){
    if(custom)txt=text("Apri l’incontro in 3D.","Open the encounter in 3D.");
    items=flat
   }
+  if(lab||masked){
+   title='<h2>'+text('Prova nel tuo ambiente','Try your space')+'</h2>';
+   txt=text('In AR esplora la stanza da fermo. Tocca uno spazio libero a 2–3 m e conferma il cerchio verde. La vista di profondità mostra sagome senza foto. La camera schermata usa un filtro sperimentale e un punto sullo schermo, senza ancoraggio fisico.','In AR, scan your surroundings while standing still. Tap a clear spot 2–3 m away and confirm the green ring. Depth view shows shapes without photographs. Masked camera uses experimental filtering and screen positioning, without a floor anchor.');
+   items=(floorAvailable?protectedAR+(masked?'':action('floor',text('AR · camera normale','AR · regular camera'),'pin')):'')+liveOption+flat;
+  }else if(floorAvailable)items+=protectedAR;
  }else if(screen==='error'){
   const xr=!!app.matched&&['noXR','xrDenied','xrFailed'].includes(state);
   title='<h2>'+text(xr?'AR in scala reale':'Scansione interrotta',xr?'Life-size AR':'Scan interrupted')+'</h2>';
   txt=tr(state);items=xr?(state==='noXR'?flat:enter+flat):masked?action('mask',text('Riprova con filtro','Retry masked scan'))+choose:startAR+choose
+  if(app.matched&&['depthMissing','xrFailed','xrDenied','noXR','maskFailed'].includes(state))items=liveOption+flat;
  }else{
   const v=desk.view(screen);({txt,title,items,before,after,over,speak:speech}=v)
  }
@@ -268,7 +284,8 @@ function render(speak=true){
   $('roomDialogue').innerHTML=markup;$('roomDialogue').scrollTop=0;roomLabels()
  }else if(interactive){
   if(app.canPreview)markup+='<button class="minor" data-go="glass">'+text('Simula attraversamento · 5 s','Simulate crossing · 5 s')+'</button>';
-  if(floorAvailable&&!masked)markup+='<button class="minor" style="display:block" data-go="floor">'+text('Posiziona sul pavimento','Place on the floor')+'</button>'
+  if(app.cameraLive)markup+=action('retrySpot',text('Sposta sullo schermo','Move on screen'))+action('closeLive',text('Chiudi camera','Close camera'));
+  else if(floorAvailable&&!masked)markup+='<button class="minor" style="display:block" data-go="floor">'+text('Posiziona sul pavimento','Place on the floor')+'</button>'
  }
  $('dialogue').innerHTML='<div>'+markup+'</div>';$('desk').scrollTop=0;
  const flags=app.flags;
@@ -315,6 +332,7 @@ function go(id){
  const panel=app.room?.active?$('roomDialogue'):$('desk');
  const y=panel.scrollTop;
  big(false);voiceStop();
+ if(id==='home'&&lab){app.stop();app.testRoom();screen='prepare';render(false);return}
  if(id==='home'){
   app.lock();$('assetProgress').hidden=true;state='';firstOffer=true;resumable='meet';screen='home';selected=0;lastPhase='';
   desk=custom?interview(text,action):newsroom(text,fmt,svg,action,wire);
@@ -330,6 +348,12 @@ function go(id){
  }
  if(id==='ar'||id==='mask'){masked=id==='mask';fromPhoto=false;if(!app.live&&!app.room.active){resumable='meet';app.start(masked)}return}
  if(!app.matched||app.live)return;
+ if(id==='depthRoom'){openRoom(true);return}
+ if(id==='videoRoom'){
+  app.stop();state='';screen=resumable;app.liveCamera();render();notify(text('Tocca in basso per sistemare i piedi. Filtro sperimentale.','Tap near the bottom to position the feet. Experimental filter.'));return
+ }
+ if(id==='retrySpot'){app.moveCamera();notify(text('Tocca il nuovo punto','Tap a new spot'));return}
+ if(id==='closeLive'){app.closeFeed();render(false);return}
  if(id==='floor'){if(!masked)openRoom();return}
  if(id==='continue'&&['prepare','error'].includes(screen)){app.stop();state='';id=resumable}
  else if(!playing())return;
@@ -412,7 +436,7 @@ $('xrOpen').onclick=()=>{aligning=false;sheet(!showSheet)};
 $('xrAudio').onclick=()=>{sound=!sound;tools();if(sound&&app.room.placed)say();else voiceStop()};
 $('roomDialogue').onclick=$('dialogue').onclick=e=>{const b=e.target.closest('[data-go],[data-wirecmd]');if(b?.dataset.wirecmd)wire.command(b.dataset.wirecmd);else if(b)go(b.dataset.go)};
 window.addEventListener('keydown',e=>{if(e.key==='Escape')big(false)});
-function pause(){if(app.room?.active)return;voiceStop();if(app.live){if(screen!=='scan')resumable=screen;app.stop();status('paused')}}
+function pause(){app.closeFeed();if(app.room?.active)return;voiceStop();if(app.live){if(screen!=='scan')resumable=screen;app.stop();status('paused')}}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else wire.resume()});
 window.addEventListener('pagehide',()=>{if(app.room?.active)app.room.end();else pause()});render(false);
 function openLink(){
@@ -491,3 +515,15 @@ function modelPicker(){
  if(!pop.open)pop.showModal()
 }
 $('models').onclick=modelPicker;
+
+if(lab){
+ app.testRoom();screen='prepare';render(false);loadDefault();
+ const status=document.createElement('div');status.style.cssText='position:absolute;top:calc(68px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);white-space:nowrap;pointer-events:none;color:white;background:#102f33dd;border-radius:12px;padding:4px 9px;font:12px system-ui';
+ $('roomUI').append(status);
+ setInterval(()=>{
+  status.hidden=!app.room.active||app.room.placed;
+  if(status.hidden)return;
+  const [points,walls,meshes]=app.room.survey;
+  status.textContent=points||walls||meshes?text(points+' campioni · '+walls+' piani verticali · '+meshes+' mesh',points+' samples · '+walls+' vertical planes · '+meshes+' meshes'):text('Cerco superfici e volumi','Looking for surfaces and volumes')
+ },500)
+}

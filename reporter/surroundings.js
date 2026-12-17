@@ -1,3 +1,4 @@
+import {roomMap,veil} from './room-map.js?v=18';
 import {contact} from './contact.js?v=15';
 import {profile} from './profiles.js?v=15';
 import * as T from './lib/three.js';
@@ -166,10 +167,11 @@ function environment(scene,material){
  }
  return {capture,targets,occupied,dispose(){for(const [m,o] of objects)drop(m,o);targets.length=0}}
 }
-export function surroundings(scene,session,webgl2){
+export function surroundings(scene,session,webgl2,privateView=false){
  const depth=depthLayer(),walls=new Map(),paint=wallMaterial();
  const environmentMesh=environment(scene,paint);
  scene.add(depth.mesh);
+ const memory=roomMap(),shield=privateView?veil(scene,depth):null;
  const glass=contact(scene,depth,profile.glass);
  const eye=new T.Vector3(),sample=new T.Vector3(),ray=new T.Raycaster();
  const polygonTargets=[];
@@ -186,6 +188,8 @@ export function surroundings(scene,session,webgl2){
     const view=pose.views[0];guard.view(view);depth.sync(frame.getDepthInformation(view),view,format)
    }catch{depth.clear()}
   }
+  shield?.update();
+  memory.sample(depth,pose?.views?.[0],performance.now());
   let detected;
   try{detected=pose&&frame.detectedPlanes}catch{}
   for(const [plane,obj] of walls)if(!detected?.has(plane))remove(plane,obj);
@@ -194,10 +198,10 @@ export function surroundings(scene,session,webgl2){
    let obj=walls.get(plane);
    if(obj)obj.visible=false;
    try{
-    if(plane.orientation==='horizontal')continue;
+
     const hit=frame.getPose(plane.planeSpace,space);
     const mat=hit?.transform?.matrix;
-    if(!mat||hit.emulatedPosition||Math.abs(mat[5])>.27)continue;
+    if(!mat||hit.emulatedPosition)continue;
     if(!obj||obj.userData.stamp!==plane.lastChangedTime){
      if(obj)remove(plane,obj);
      obj=polygonMesh(plane,paint);
@@ -205,7 +209,7 @@ export function surroundings(scene,session,webgl2){
      walls.set(plane,obj);scene.add(obj)
     }
     obj.matrix.fromArray(mat);obj.matrixWorldNeedsUpdate=true;obj.updateMatrixWorld(true);obj.visible=true;
-    polygonTargets.push(obj)
+    obj.userData.wall=Math.abs(mat[5])<=.27;polygonTargets.push(obj)
    }catch{ /* Ignore a plane while the runtime refines it. */ }
   }
  }
@@ -214,6 +218,7 @@ export function surroundings(scene,session,webgl2){
  const a=new T.Vector3(),b=new T.Vector3(),u=new T.Vector3();
  function wallNear(pt,r){
   for(const obj of polygonTargets){
+   if(!obj.userData.wall)continue;
    const attr=obj.geometry.attributes.position;
    a.fromBufferAttribute(attr,attr.count-1).applyMatrix4(obj.matrixWorld);
    let min=a.y,max=a.y,d2=Infinity;
@@ -243,7 +248,7 @@ export function surroundings(scene,session,webgl2){
  }
  function check(pt,yaw){
   if(wallNear(pt,.61))return 'wall';
-  if(guard.blocked(pt)||environmentMesh.occupied(pt))return 'occupied';
+  if(memory.near(pt,.47,depth)||guard.blocked(pt)||environmentMesh.occupied(pt))return 'occupied';
   return ''
  }
  const side=new T.Vector3();
@@ -255,7 +260,7 @@ export function surroundings(scene,session,webgl2){
   if(blocking&&environmentMesh.targets.length)return 0;
   for(const x of [.48,.84,1.15]){
    side.set(pt.x+x*Math.cos(yaw),pt.y,pt.z-x*Math.sin(yaw));
-   if(wallNear(side,.29)||occupied(side,yaw))return 0;
+   if((sweep&&memory.near(side,.35,depth))||wallNear(side,.29)||occupied(side,yaw))return 0;
    if(sweep&&environmentMesh.occupied(side)){blocking=true;return 0}
   }
   return 1
@@ -267,9 +272,9 @@ export function surroundings(scene,session,webgl2){
   u.subVectors(world,eye);ray.far=u.length()-.02;ray.set(eye,u.normalize());
   return !ray.intersectObjects(polygonTargets,false).length&&!ray.intersectObjects(environmentMesh.targets,false).length
  }
- return {glass,blocked:guard.blocked,capture,check,clearance,visible,
+ return {glass,memory,get survey(){return [memory.points,polygonTargets.filter(o=>o.userData.wall).length,environmentMesh.targets.length]},get detailed(){return depth.mesh.visible&&memory.frames>=3||environmentMesh.targets.length>0||polygonTargets.some(o=>o.userData.wall)},blocked:(base,body,player)=>guard.blocked(base,body,player)||memory.near(base,.21,depth),capture,check,clearance,visible,
   get mode(){return depth.mesh.visible?'depth':environmentMesh.targets.length?'mesh':polygonTargets.length?'planes':'floor'},
-  dispose(){glass.dispose();for(const [plane,obj] of walls)remove(plane,obj);environmentMesh.dispose();paint.dispose();depth.dispose()}
+  dispose(){memory.reset();shield?.dispose();glass.dispose();for(const [plane,obj] of walls)remove(plane,obj);environmentMesh.dispose();paint.dispose();depth.dispose()}
  }
 }
 
