@@ -2,7 +2,7 @@ import * as T from './lib/three.js';
 
 // Use the same metre bias for rendering and picking. WebXR depth is measured
 // from the camera plane, not along a unit ray. Unknown samples are transparent.
-export const margin=z=>.018+z*.011;
+export const margin=z=>.012+z*.008;
 // Filter only within the current frame to avoid a ghost trail when somebody walks past.
 // A coherent four-neighbour patch can repair a dropout or spike. Never average across
 // a discontinuity. A one-pixel-wide vertical or horizontal edge keeps its depth.
@@ -40,7 +40,7 @@ export function depthLayer(){
       if(any(lessThan(depthUV,vec2(0.)))||any(greaterThan(depthUV,vec2(1.)))) discard;
       float z=texture2D(depthMap,depthUV).r*units;
       if(!(z>.08 && z<40.)) discard;
-      z+=.018+.011*z;
+      z+=.012+.008*z;
       float clipZ=-projectionMatrix[2][2]*z+projectionMatrix[3][2];
       gl_FragDepth=clamp(.5+.5*clipZ/z,0.,1.);
       gl_FragColor=vec4(0.);
@@ -170,6 +170,7 @@ export function surroundings(scene,session,webgl2){
  scene.add(depth.mesh);
  const eye=new T.Vector3(),sample=new T.Vector3(),ray=new T.Raycaster();
  const polygonTargets=[];
+ const guard=volumeGuard(depth,polygonTargets,environmentMesh.targets);
  let format;
  try{if(webgl2&&session.depthUsage==='cpu-optimized')format=session.depthDataFormat}catch{}
  function remove(plane,obj){obj.removeFromParent();obj.geometry.dispose();walls.delete(plane)}
@@ -179,7 +180,7 @@ export function surroundings(scene,session,webgl2){
   // A phone has a single view. Never reuse its depth map across stereo eyes.
   if(format&&pose?.views?.length===1&&frame.getDepthInformation){
    try{
-    const view=pose.views[0];depth.sync(frame.getDepthInformation(view),view,format)
+    const view=pose.views[0];guard.view(view);depth.sync(frame.getDepthInformation(view),view,format)
    }catch{depth.clear()}
   }
   let detected;
@@ -239,7 +240,7 @@ export function surroundings(scene,session,webgl2){
  }
  function check(pt,yaw){
   if(wallNear(pt,.61))return 'wall';
-  if(occupied(pt,yaw)||environmentMesh.occupied(pt))return 'occupied';
+  if(guard.blocked(pt)||environmentMesh.occupied(pt))return 'occupied';
   return ''
  }
  const side=new T.Vector3();
@@ -263,8 +264,83 @@ export function surroundings(scene,session,webgl2){
   u.subVectors(world,eye);ray.far=u.length()-.02;ray.set(eye,u.normalize());
   return !ray.intersectObjects(polygonTargets,false).length&&!ray.intersectObjects(environmentMesh.targets,false).length
  }
- return {capture,check,clearance,visible,
+ return {blocked:guard.blocked,capture,check,clearance,visible,
   get mode(){return depth.mesh.visible?'depth':environmentMesh.targets.length?'mesh':polygonTargets.length?'planes':'floor'},
   dispose(){for(const [plane,obj] of walls)remove(plane,obj);environmentMesh.dispose();paint.dispose();depth.dispose()}
  }
+}
+
+// World-space clearance independent of the screen-space occlusion pass.
+const GAP=.08;
+export function volumeGuard(depth,planes,meshes){
+ const bands=Array.from({length:24},()=>new T.Box3()),bounds=new T.Box3();
+ const p=new T.Vector3(),tri=new T.Triangle(),inv=new T.Matrix4(),world=new T.Matrix4();
+ function view(v){
+  inv.fromArray(v.projectionMatrix).invert();
+  world.fromArray(v.transform.matrix)
+ }
+ function blocked(base,body,player){
+  if(!depth.mesh.visible&&!planes.length&&!meshes.length)return false;
+  bounds.makeEmpty();
+  for(const box of bands)box.makeEmpty();
+  if(body){
+   body.updateWorldMatrix(true,true);
+   body.traverseVisible(o=>{
+    if(!o.isMesh||o.parent?.name==="Canyon signals"||o===player.shadow||o===player.ring||o===player.arrow||o===player.bars||o.material?.depthTest===false)return;
+    const attr=o.geometry?.attributes.position;
+    if(!attr)return;
+    for(let i=0;i<attr.count;i++){
+     o.getVertexPosition(i,p).applyMatrix4(o.matrixWorld);
+     const k=Math.floor((p.y-base.y)*10);
+     if(k>=0&&k<bands.length)bands[k].expandByPoint(p)
+    }
+   })
+  }else{
+   // Reserve space for the first pose, backpack and extended forearms.
+   for(let i=0;i<18;i++){
+    const r=i<7?.29:i<15?.51:.24;
+    bands[i].min.set(base.x-r,base.y+i*.1,base.z-r);
+    bands[i].max.set(base.x+r,base.y+(i+1)*.1,base.z+r)
+   }
+  }
+  // Bridge long triangles between sparsely tessellated vertex rings.
+  let last=-1;
+  for(let i=0;i<bands.length;i++)if(!bands[i].isEmpty()){
+   if(last>=0)for(let k=last+1;k<i;k++){
+    const band=bands[k].copy(bands[last]).union(bands[i]);
+    band.min.y=base.y+k*.1;band.max.y=band.min.y+.1
+   }
+   last=i
+  }
+  for(const b of bands)if(!b.isEmpty()){
+   b.expandByScalar(GAP);
+   b.min.y=Math.max(base.y+.055,b.min.y);
+   bounds.union(b)
+  }
+  if(bounds.isEmpty())return false;
+  for(const list of [planes,meshes])for(const obj of list){
+   if(obj.userData.bounds&&!bounds.intersectsBox(obj.userData.bounds))continue;
+   const g=obj.geometry,a=g.attributes.position,ix=g.index;
+   const read=(v,i)=>v.fromBufferAttribute(a,ix?ix.getX(i):i).applyMatrix4(obj.matrixWorld);
+   for(let i=0,n=ix?ix.count:a.count;i+2<n;i+=3){
+    read(tri.a,i);read(tri.b,i+1);read(tri.c,i+2);
+    if(Math.max(tri.a.y,tri.b.y,tri.c.y)<bounds.min.y||!bounds.intersectsTriangle(tri))continue;
+    for(const b of bands)if(!b.isEmpty()&&b.intersectsTriangle(tri))return true
+   }
+  }
+  if(!depth.mesh.visible)return false;
+  let hits=0;
+  for(let j=0;j<96;j++)for(let i=0;i<72;i++){
+   const x=(i+.5)/72,y=(j+.5)/96,z=depth.sample(x,y);
+   if(!(z>.08))continue;
+   p.set(2*x-1,1-2*y,.5).applyMatrix4(inv);
+   p.multiplyScalar(-z/p.z).applyMatrix4(world);
+   if(!bounds.containsPoint(p))continue;
+   const k=Math.floor((p.y-base.y)*10);
+   for(let l=Math.max(0,k-1);l<=Math.min(23,k+1);l++)
+    if(bands[l].containsPoint(p)){if(++hits>=2)return true;break}
+  }
+  return false
+ }
+ return {view,blocked}
 }
