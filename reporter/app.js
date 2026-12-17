@@ -2,7 +2,7 @@ import {newsWire} from './coverage.js?v=9';
 import {dossiers} from './dispatches.js?v=5';
 import {speechTrack} from './voice.js?v=11';
 import {views} from './references.js?v=6';
-import {buildScene} from './stage.js?v=12';
+import {buildScene} from './stage.js?v=14';
 import {newsroom} from './desk.js?v=9';
 import {roll2027} from './election.js?v=5';
 const $=s=>document.getElementById(s);
@@ -209,6 +209,7 @@ function render(speak=true){
  $('return').hidden=home;$('marker').hidden=ar||home;
  $('mode').textContent=ar?'AR':'Corso Matteotti';
  tools();let txt='',title='',items='',markup='',before='',after='',person='reporter',over='',speech='';
+ const choose=action('photo',text('Scegli una foto','Choose a photo'),'cube');
  const startAR=action('ar',text('Avvia la scansione','Start scanning'),'scan','primary');
  const enter=action('floor',text('Cerca il pavimento','Find the floor'),'pin','primary');
  const flat=action('continue',text('Continua in 3D','Continue in 3D'),'cube');
@@ -216,21 +217,28 @@ function render(speak=true){
   title='<h1>Field <span>Reporter</span></h1>';
   txt=text('Inquadra la cartolina, la veduta urbana o il grifone. Quando l’app riconosce una delle tre immagini, puoi far comparire il reporter sul pavimento.','Scan the postcard, the streetscape or the griffin. Once the app recognises one of the three images, you can place the reporter on the floor.');
   before=thumbnails();
-  items=startAR+'<a class="action" href="../?lang='+lang+'">'+text('Mappa','Map')+'</a>';
-  after='<p class="note">'+text('Per la prova, apri un’immagine su un secondo schermo o stampala.','For testing, open an image on another screen or print it.')+'</p>'
+  txt=text('Scansiona o seleziona una foto della cartolina, della veduta urbana o del grifone per incontrare il reporter in 3D.','Scan or select a picture of the postcard, streetscape or griffin to meet the reporter in 3D.');
+  items=(navigator.mediaDevices?.getUserMedia?startAR:'')+choose+'<a class="action" href="../?lang='+lang+'">'+text('Mappa','Map')+'</a>';
+  after='<p class="note">'+text('Su un solo dispositivo puoi usare uno screenshot dell’immagine. La foto resta sul dispositivo.','On one device, use a screenshot of the image. Your photo stays on this device.')+'</p>'
  }else if(scan){
   title='<h2>'+text('Trova il riferimento','Find the image')+'</h2>';
   txt=text('Tieni ferma la fotocamera sulla cartolina, sulla veduta urbana o sul grifone. Basta una delle tre immagini.','Hold your camera steady on the postcard, the streetscape or the griffin. Any one of them will work.');
   before='<p class="note">'+text('Le immagini della fotocamera restano sul dispositivo.','Camera frames stay on your device.')+'</p>';
+  if(fromPhoto){title='<h2>'+text('Verifica della foto','Checking the photo')+'</h2>';txt=text('Cerco una delle tre immagini.','Looking for one of the three images.')}
   items=action('home',text('Annulla scansione','Cancel scan'),'x');
  }else if(screen==='prepare'){
   title='<div class="over">'+text('Immagine riconosciuta','Image recognised')+' · '+viewName(app.matched)+'</div><h2>'+text('Scegli dove farlo apparire','Choose where to place him')+'</h2>';
   txt=text('Puoi distogliere la fotocamera dall’immagine. Inquadra un punto libero sul pavimento a 2–3 metri. Quando il cerchio diventa verde, tocca «Posiziona qui». Il reporter è alto 1,80 m.','You can move away from the image. Aim at a clear spot on the floor 2–3 metres away. When the ring turns green, tap “Place here”. The reporter is 1.80 m tall.');
   items=enter+flat;
+  if(!floorAvailable){
+   title='<h2>'+text('Immagine riconosciuta','Image recognised')+'</h2>';
+   txt=text('Incontra Ajibola sul selciato di Perugia. Puoi ruotarlo e interagire con il frammento.','Meet Ajibola on the paving stones in Perugia. Rotate him and explore the fragment.');
+   items=flat
+  }
  }else if(screen==='error'){
   const xr=!!app.matched&&['noXR','xrDenied','xrFailed'].includes(state);
   title='<h2>'+text(xr?'AR in scala reale':'Scansione interrotta',xr?'Life-size AR':'Scan interrupted')+'</h2>';
-  txt=tr(state);items=xr?enter+flat:startAR
+  txt=tr(state);items=xr?(state==='noXR'?flat:enter+flat):startAR+choose
  }else{
   const v=desk.view(screen);({txt,title,items,before,after,over,speak:speech}=v)
  }
@@ -244,7 +252,7 @@ function render(speak=true){
   if(screen==='end')markup+=action('align',text('Imposta la direzione della sala','Set the room direction'),'pin');
   $('roomDialogue').innerHTML=markup;$('roomDialogue').scrollTop=0;roomLabels()
  }else if(interactive){
-  markup+='<button class="minor" style="display:block" data-go="floor">'+text('Posiziona sul pavimento','Place on the floor')+'</button>'
+  if(floorAvailable)markup+='<button class="minor" style="display:block" data-go="floor">'+text('Posiziona sul pavimento','Place on the floor')+'</button>'
  }
  $('dialogue').innerHTML='<div>'+markup+'</div>';$('desk').scrollTop=0;
  const flags=app.flags;
@@ -298,7 +306,12 @@ function go(id){
   render(false);scrollTo(0,0);return
  }
  if(/^reference[012]$/.test(id)){selected=Number(id.at(-1));popupView('marker');return}
- if(id==='ar'){if(!app.live&&!app.room.active){resumable='meet';app.start()}return}
+ if(id==='photo'){
+  const picker=document.createElement('input');picker.type='file';picker.accept='image/*';
+  picker.onchange=()=>{if(picker.files[0]){fromPhoto=true;resumable='meet';app.photo(picker.files[0])}};
+  picker.click();return
+ }
+ if(id==='ar'){fromPhoto=false;if(!app.live&&!app.room.active){resumable='meet';app.start()}return}
  if(!app.matched||app.live)return;
  if(id==='floor'){openRoom();return}
  if(id==='continue'&&['prepare','error'].includes(screen)){app.stop();state='';id=resumable}
@@ -348,7 +361,12 @@ function popupView(kind){
  }
  if(!pop.open)pop.showModal()
 }
+let floorAvailable=false,fromPhoto=false;
 app=buildScene(touchActor,status,roomStatus);
+(async()=>{
+ try{floorAvailable=!!(app.webgl&&await navigator.xr?.isSessionSupported('immersive-ar'))}catch{}
+ if(floorAvailable&&['home','prepare'].includes(screen))render(false)
+})();
 $('home').onclick=$('return').onclick=()=>go('home');
 $('enlarge').onclick=()=>{selected=0;popupView('marker')};$('marker').onclick=()=>popupView('marker');$('roster').onclick=()=>popupView('team');
 $('pop').onclick=e=>{if(e.target===$('pop'))$('pop').close()};
