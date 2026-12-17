@@ -1,5 +1,5 @@
 import * as T from './lib/three.js';
-import {surroundings} from './surroundings.js?v=9';
+import {surroundings} from './surroundings.js?v=13';
 
 // The 3D preview fits the model into a studio frame. WebXR world units are metres.
 export const LIFE_HEIGHT=1.80, STUDIO_HEIGHT=1.94;
@@ -56,7 +56,7 @@ export function floorRoom({renderer,scene,root,turntable,player,update,reset,onR
   s.message=code;s.distance=distance;onRoom(code,distance)
  }
  function release(s){
-  s.generation++;
+  s.generation++;s.collision=null;s.nextCheck=0;
   try{s.anchor?.delete()}catch{}
   s.anchor=null;s.placed=false;s.confirm=false;s.ready=false;s.since=null;s.lastHit=null;
   root.visible=mark.g.visible=shade.visible=false;turntable.rotation.y=0;s.direction=null;
@@ -84,7 +84,7 @@ export function floorRoom({renderer,scene,root,turntable,player,update,reset,onR
   root.position.copy(at);turntable.rotation.y=0;
   root.rotation.set(0,Math.atan2(eye.x-at.x,eye.z-at.z),0);
   root.visible=shade.visible=true;mark.g.visible=false;
-  s.placed=true;s.confirm=false;s.ready=false;
+  s.placed=true;s.clearAt=null;s.nextCheck=0;s.confirm=false;s.ready=false;
   const token=++s.generation;
   // Create the native anchor on the active XR frame. Without anchors the local
   // world pose stays fixed until a space reset or an explicit reposition.
@@ -125,7 +125,7 @@ export function floorRoom({renderer,scene,root,turntable,player,update,reset,onR
    pos.copy(point);s.since=t;s.confirm=false
   }else pos.lerp(point,.43);
   s.lastHit=t;
-  mark.g.visible=true;s.ready=t-s.since>=210;mark.ready(s.ready);
+  mark.g.visible=true;s.ready=t-s.since>=400;mark.ready(s.ready);
   if(s.confirm&&s.ready){
    s.confirm=false;
    if(want.distanceTo(point)<.19){pin(s,hit,frame,point);return}
@@ -149,7 +149,7 @@ export function floorRoom({renderer,scene,root,turntable,player,update,reset,onR
     else tracked=false;
    }
    root.visible=tracked;
-   tell(s,tracked?'placed':'relocalize');
+   if(!tracked)tell(s,'relocalize');
    if(tracked){
     const dt=Math.min(.08,Math.max(0,(t-s.last)/1000));
     // Eye position, not device compass or the normal of the scanned image.
@@ -166,6 +166,24 @@ export function floorRoom({renderer,scene,root,turntable,player,update,reset,onR
     const toward=bearing-facing;
     const glance=Math.sin(toward)*Math.max(0,Math.cos(toward*.5)**2);
     update(t,dt,glance,space);
+    // Pause rendering on contact. Ignore brief dropouts and ask for a
+    // fresh floor anchor if a real object stays inside the pose.
+    if(t>=(s.nextCheck||0)){
+     s.nextCheck=t+100;
+     if(s.space.blocked(root.position,body,player)){
+      s.collision??=t;s.clearAt=null
+     }else if(s.collision!=null){
+      s.clearAt??=t;
+      if(t-s.clearAt>=200)s.collision=null
+     }
+    }
+    if(s.collision!=null){
+     root.visible=false;
+     if(t-s.collision>900&&s.clearAt==null){
+      release(s);s.start=t;tell(s,'occupied');s.last=t;
+      renderer.render(scene,camera);return
+     }
+    }else tell(s,'placed');
     const offset=body.position.x*LIFE_HEIGHT/STUDIO_HEIGHT;
     shade.position.set(offset*Math.cos(turntable.rotation.y),.003,-.06-offset*Math.sin(turntable.rotation.y));
     shade.rotation.z=turntable.rotation.y
