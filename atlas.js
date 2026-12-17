@@ -4,13 +4,13 @@ const ui = {
   skip:['Vai al contenuto','Skip to content'], edition:['ANTEPRIMA · IJF 2027','PREVIEW · IJF 2027'],
   intro:['Per la demo AR scegli 05 · The Bots Ridge.','For the AR demo, choose 05 · The Bots Ridge.'],
   map:['Mappa','Map'], stops:['Tappe','Stops'], journal:['Taccuino','Notebook'],
-  venueCount:['1 ingresso + 5 incontri','1 entry point + 5 encounters'],
+  venueCount:['1 punto info + 5 incontri','1 info point + 5 encounters'],
   historic:['Centro storico','Historic centre'], mapStatus:['Sedi proposte','Proposed venues'],
   local:['Salvato su questo dispositivo','Saved on this device'],
   collected:['Incontri raccolti','Collected encounters'], empty:['Completa un incontro per aggiungerlo al taccuino.','Complete an encounter to add it to your notebook.'],
   close:['Chiudi ×','Close ×'], footer:['Anteprima del percorso · Orari, accessi e sedi da confermare','Trail preview · Times, access and venues to be confirmed'],
   zoomIn:['Ingrandisci','Zoom in'],zoomOut:['Riduci','Zoom out'],reset:['Centra le tappe','Fit all stops'],
-  open:['Apri tappa','Open stop'], entry:['Ingresso','Entry'], getDirections:['Indicazioni a piedi ↗','Walking directions ↗'],
+  open:['Apri tappa','Open stop'], entry:['Punto info','Info point'], getDirections:['Indicazioni a piedi ↗','Walking directions ↗'],
   openMap:['Esplora la mappa','Explore the map'], programme:['Sito del festival ↗','Festival website ↗'],
   step:['TAPPA','STOP'], sample:['Incontro dimostrativo · Senza camera','Sample encounter · Camera-free'],
   add:['Aggiungi al taccuino','Add to notebook'], added:['Nel taccuino ✓','In notebook ✓'],
@@ -287,6 +287,9 @@ function renderEncounter(stop) {
   return box;
 }
 
+function venue(){
+ return link(local(['A piedi alla Città del Cioccolato ↗','Walk to Città del Cioccolato ↗']),directions({lat:43.1113184,lon:12.3898255}),true)
+}
 function renderStop() {
   const stop=current;
   if(!stop) return;
@@ -321,6 +324,10 @@ function renderStop() {
       postcard.after(launch,el('p',local(['Sul telefono apri Field Reporter AR. Sul computer ingrandisci la cartolina e inquadrala con il telefono.','Open Field Reporter AR on your phone. Enlarge the postcard on your computer and scan it with your phone.']),'demo-note'));
     }
   }
+  const opts=el('div',null,'stop-actions');
+  if(!stop.type)opts.append(action(local(['Vedi tutte le tappe','See all stops']),()=>{dialog.close();setView('map')}));
+  opts.append(venue());
+  location.after(opts);
   modal.append(links);
 }
 
@@ -341,6 +348,7 @@ function onHashChange() {
 
 function setLanguage(next) {
   lang=next;
+  byId('venue').replaceChildren(venue());
   document.documentElement.lang=next;
   for(const el of document.querySelectorAll('[data-copy]')) el.textContent=t(el.dataset.copy);
   for(const el of document.querySelectorAll('[data-label]')) el.setAttribute('aria-label',t(el.dataset.label));
